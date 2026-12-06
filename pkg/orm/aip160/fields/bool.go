@@ -1,11 +1,10 @@
 package fields
 
 import (
-	"fmt"
+	luciaip160 "go.chromium.org/luci/common/data/aip160"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
-	luciaip160 "go.chromium.org/luci/common/data/aip160"
 )
 
 // boolField is a filter field for boolean columns.
@@ -41,15 +40,5 @@ func (f *boolField[R]) BuildCondition(
 	if err != nil {
 		return zero, err
 	}
-	switch op {
-	case contract.OpEq:
-		return f.subject.Eq(val), nil
-	case contract.OpNotEq:
-		return f.subject.Neq(val), nil
-	default:
-		return zero, fmt.Errorf(
-			"unsupported operator %q for boolean field",
-			op,
-		)
-	}
+	return buildEqualityCondition(f.subject, op, val, "bool")
 }

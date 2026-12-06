@@ -3,12 +3,11 @@ package aip160
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Pop removes and returns the top-most item from the stack.
-func Pop[R any](
-	stack []R,
-) (R, []R, error) {
+func Pop[R any](stack []R) (item R, updated []R, err error) {
 	var zero R
 	n := len(stack)
 	if n == 0 {
@@ -16,12 +15,11 @@ func Pop[R any](
 	}
 
 	last := stack[n-1]
-	updatedStack := stack[:n-1]
-	return last, updatedStack, nil
+	stack[n-1] = zero
+	return last, stack[:n-1], nil
 }
 
-// Combine merges a given number of conditions from the top of the stack
-// using the provided merge function.
+// Combine merges count items from the top of the stack using merge.
 func Combine[R any](
 	stack []R,
 	count int,
@@ -30,24 +28,22 @@ func Combine[R any](
 	if count <= 1 {
 		return stack, nil
 	}
-
-	parts := make([]R, count)
-	currentStack := stack
-
-	for i := count - 1; i >= 0; i-- {
-		var item R
-		var err error
-		item, currentStack, err = Pop(currentStack)
-		if err != nil {
-			return nil, err
-		}
-		parts[i] = item
+	if merge == nil {
+		return nil, errors.New("merge function is nil")
 	}
+	if len(stack) < count {
+		return nil, errors.New("attempted to pop from an empty stack")
+	}
+
+	split := len(stack) - count
+	parts := slices.Clone(stack[split:])
+	clear(stack[split:])
+	remaining := stack[:split]
 
 	combined, err := merge(parts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to merge conditions -> %w", err)
 	}
 
-	return append(currentStack, combined), nil
+	return append(remaining, combined), nil
 }

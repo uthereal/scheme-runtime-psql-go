@@ -1,17 +1,21 @@
+// Package aip160 provides iterative post-order AST traversal, typed literal
+// coercion, evaluation stack helpers, and operator validation for Google
+// AIP-160 filter expressions.
 package aip160
 
 import (
-	"go.chromium.org/luci/common/data/aip160"
 	"slices"
+
+	"go.chromium.org/luci/common/data/aip160"
 )
 
 // WalkFunc is a callback function applied to each node during tree traversal.
 type WalkFunc func(node any) error
 
-// IterativeWalk traverses a tree-like structure in post-order using an
-// iterative approach and applies a callback on each node.
+// IterativeWalk traverses a parsed AIP-160 filter AST in left-to-right
+// post-order and applies fn to each node.
 func IterativeWalk(root *aip160.Filter, fn WalkFunc) error {
-	if root.Expression == nil {
+	if root == nil || root.Expression == nil || fn == nil {
 		return nil
 	}
 
@@ -26,15 +30,15 @@ func IterativeWalk(root *aip160.Filter, fn WalkFunc) error {
 
 		switch n := curr.(type) {
 		case *aip160.Expression:
-			for _, v := range slices.Backward(n.Sequences) {
+			for _, v := range n.Sequences {
 				workStack = append(workStack, v)
 			}
 		case *aip160.Sequence:
-			for _, v := range slices.Backward(n.Factors) {
+			for _, v := range n.Factors {
 				workStack = append(workStack, v)
 			}
 		case *aip160.Factor:
-			for _, v := range slices.Backward(n.Terms) {
+			for _, v := range n.Terms {
 				workStack = append(workStack, v)
 			}
 		case *aip160.Term:
@@ -42,9 +46,10 @@ func IterativeWalk(root *aip160.Filter, fn WalkFunc) error {
 				workStack = append(workStack, n.Simple)
 			}
 		case *aip160.Simple:
-			if n.Restriction != nil {
+			switch {
+			case n.Restriction != nil:
 				workStack = append(workStack, n.Restriction)
-			} else if n.Composite != nil {
+			case n.Composite != nil:
 				workStack = append(workStack, n.Composite)
 			}
 		}

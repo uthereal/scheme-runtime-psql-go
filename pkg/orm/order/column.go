@@ -1,3 +1,4 @@
+// Package order provides AST node implementations for SQL ORDER BY clauses.
 package order
 
 import "github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
@@ -14,6 +15,10 @@ type ColumnOrder struct {
 	// UsingOperator is the custom comparison operator for sorting.
 	UsingOperator contract.ComparisonOperator
 }
+
+var _ contract.ColumnOrder = ColumnOrder{}
+var _ contract.RawOrder = RawOrder{}
+var _ contract.SubQueryOrder = SubQueryOrder{}
 
 // GetColumn returns the name of the column being sorted.
 func (o ColumnOrder) GetColumn() string {

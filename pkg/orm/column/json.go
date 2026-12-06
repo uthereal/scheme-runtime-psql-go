@@ -2,6 +2,7 @@ package column
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -13,17 +14,16 @@ type JSONColumn[Model any, Type any] struct {
 	Column[Model, Type]
 }
 
-// ToTypedSlice converts a generic []any slice to a strongly-typed string
-// slice representing JSON array elements.
+// ToTypedSlice converts a generic []any slice to a JSON []string slice for
+// non-nullable JSON/JSONB columns.
 func (c JSONColumn[Model, Type]) ToTypedSlice(slice []any) any {
 	res := make([]string, len(slice))
 	for i, v := range slice {
-		if v == nil {
+		if isNilJSONValue(v) {
 			res[i] = "null"
 			continue
 		}
-		bytes, _ := json.Marshal(v)
-		res[i] = string(bytes)
+		res[i] = encodeJSONValue(v)
 	}
 	return res
 }
@@ -33,31 +33,16 @@ func (c JSONColumn[Model, Type]) PostgresCast() string {
 	return "::jsonb[]"
 }
 
-// IsArray returns false by default for JSONColumn.
-func (c JSONColumn[Model, Type]) IsArray() bool {
-	return false
-}
-
 // Contains returns a condition checking if the JSON document contains
 // the specified payload.
 func (c JSONColumn[Model, Type]) Contains(val any) contract.Where {
-	return where.BasicWhere{
-		Column:   c.Name,
-		Operator: contract.OpJsonContains,
-		Value:    val,
-		Boolean:  contract.BoolAnd,
-	}
+	return basicWhere(c.Name, contract.OpJsonContains, val)
 }
 
 // HasKey returns a condition checking if the JSON document contains
 // the specified top-level key.
 func (c JSONColumn[Model, Type]) HasKey(key string) contract.Where {
-	return where.BasicWhere{
-		Column:   c.Name,
-		Operator: contract.OpJsonKeyExist,
-		Value:    key,
-		Boolean:  contract.BoolAnd,
-	}
+	return basicWhere(c.Name, contract.OpJsonKeyExist, key)
 }
 
 // KeyEq returns a condition checking if a specific nested JSON key
@@ -70,4 +55,26 @@ func (c JSONColumn[Model, Type]) KeyEq(key string, val any) contract.Where {
 		Value:    val,
 		Boolean:  contract.BoolAnd,
 	}
+}
+
+// isNilJSONValue reports whether v is nil or a typed-nil pointer.
+func isNilJSONValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
+}
+
+// encodeJSONValue encodes v as a JSON string, preserving raw []byte JSON.
+func encodeJSONValue(v any) string {
+	raw, ok := v.([]byte)
+	if ok {
+		return string(raw)
+	}
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return "null"
+	}
+	return string(encoded)
 }

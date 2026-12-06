@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
@@ -12,148 +11,126 @@ import (
 func (g *PostgresGrammar) CompileSelect(
 	state contract.QueryStateProvider,
 ) (string, []any) {
-	tracker := bindingsTracker{values: make([]any, 0)}
-
-	sql, tracker := g.compileSelectWithTracker(state, tracker)
+	tracker := &bindingsTracker{}
+	sql := g.compileSelectWithTracker(state, tracker)
 	return sql, tracker.values
 }
 
-// compileSelectWithTracker compiles a select query with the bindings
-// tracker.
+// compileSelectWithTracker compiles a select query with the bindings tracker.
 func (g *PostgresGrammar) compileSelectWithTracker(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	components := []func(
-		g *PostgresGrammar,
-		state contract.QueryStateProvider,
-		tracker bindingsTracker,
-	) (string, bindingsTracker){
-		(*PostgresGrammar).compileAggregate,
-		(*PostgresGrammar).compileColumns,
-		(*PostgresGrammar).compileFrom,
-		(*PostgresGrammar).compileWheres,
-		(*PostgresGrammar).compileGroups,
-		(*PostgresGrammar).compileHavings,
-		(*PostgresGrammar).compileOrders,
-		(*PostgresGrammar).compileLimit,
-		(*PostgresGrammar).compileOffset,
+	tracker *bindingsTracker,
+) string {
+	parts := [9]string{
+		g.compileAggregate(state),
+		g.compileColumns(state),
+		g.compileFrom(state),
+		g.compileWheres(state, tracker),
+		g.compileGroups(state),
+		g.compileHavings(state, tracker),
+		g.compileOrders(state, tracker),
+		g.compileLimit(state),
+		g.compileOffset(state),
 	}
 
-	var sqlParts []string
-	for _, componentFn := range components {
-		var part string
-		part, tracker = componentFn(g, state, tracker)
+	sqlParts := make([]string, 0, len(parts))
+	for _, part := range parts {
 		if part == "" {
 			continue
 		}
 		sqlParts = append(sqlParts, part)
 	}
 
-	return strings.Join(sqlParts, " "), tracker
+	return strings.Join(sqlParts, " ")
 }
 
 // compileAggregate compiles select aggregate queries.
 func (g *PostgresGrammar) compileAggregate(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+) string {
 	agg := state.GetAggregate()
 	if agg == nil {
-		return "", tracker
+		return ""
 	}
 
-	if state.IsDistinct() {
-		return fmt.Sprintf(
-			"SELECT %s(DISTINCT %s) AS aggregate",
-			agg.Function,
-			sanitizeColumn(agg.Column),
-		), tracker
+	fn := contract.AggregateFunction(strings.ToUpper(string(agg.Function)))
+	switch fn {
+	case contract.AggCount, contract.AggSum, contract.AggAvg,
+		contract.AggMin, contract.AggMax:
+	default:
+		panic(fmt.Sprintf("unsupported aggregate function: %s", agg.Function))
 	}
-	return fmt.Sprintf(
-		"SELECT %s(%s) AS aggregate",
-		agg.Function,
-		sanitizeColumn(agg.Column),
-	), tracker
+
+	col := sanitizeColumn(agg.Column)
+	if state.IsDistinct() {
+		return fmt.Sprintf("SELECT %s(DISTINCT %s) AS aggregate", fn, col)
+	}
+	return fmt.Sprintf("SELECT %s(%s) AS aggregate", fn, col)
 }
 
 // compileColumns compiles select column projection lists.
 func (g *PostgresGrammar) compileColumns(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	// If aggregate compilation already handled selection, skip columns
+) string {
+	// If aggregate compilation already handled selection, skip columns.
 	if state.GetAggregate() != nil {
-		return "", tracker
+		return ""
 	}
 
 	cols := state.GetSelectedColumns()
-	var columnsSql string
-	switch len(cols) {
-	case 0:
-		columnsSql = "*"
-	default:
-		wrapped := make([]string, len(cols))
-		for i, col := range cols {
-			wrapped[i] = sanitizeColumn(col)
-		}
-		columnsSql = strings.Join(wrapped, ", ")
+	columnsSql := "*"
+	if len(cols) > 0 {
+		columnsSql = strings.Join(sanitizeColumns(cols), ", ")
 	}
 
 	if state.IsDistinct() {
-		return fmt.Sprintf("SELECT DISTINCT %s", columnsSql), tracker
+		return fmt.Sprintf("SELECT DISTINCT %s", columnsSql)
 	}
-	return fmt.Sprintf("SELECT %s", columnsSql), tracker
+	return fmt.Sprintf("SELECT %s", columnsSql)
 }
 
 // compileFrom compiles the FROM table segment.
 func (g *PostgresGrammar) compileFrom(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	sanitized := pgx.Identifier{
-		state.GetSchemaName(),
-		state.GetTableName(),
-	}.Sanitize()
-	return fmt.Sprintf("FROM %s", sanitized), tracker
+) string {
+	return fmt.Sprintf(
+		"FROM %s",
+		sanitizeTable(state.GetSchemaName(), state.GetTableName()),
+	)
 }
 
 // compileGroups compiles query GROUP BY columns.
 func (g *PostgresGrammar) compileGroups(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+) string {
 	groups := state.GetGroups()
 	if len(groups) == 0 {
-		return "", tracker
+		return ""
 	}
-	wrapped := make([]string, len(groups))
-	for i, col := range groups {
-		wrapped[i] = sanitizeColumn(col)
-	}
-	return fmt.Sprintf("GROUP BY %s", strings.Join(wrapped, ", ")), tracker
+	return fmt.Sprintf(
+		"GROUP BY %s",
+		strings.Join(sanitizeColumns(groups), ", "),
+	)
 }
 
 // compileLimit compiles query LIMIT boundaries.
 func (g *PostgresGrammar) compileLimit(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+) string {
 	lim, ok := state.GetLimit()
 	if !ok {
-		return "", tracker
+		return ""
 	}
-	return fmt.Sprintf("LIMIT %d", lim), tracker
+	return fmt.Sprintf("LIMIT %d", lim)
 }
 
 // compileOffset compiles query OFFSET skips.
 func (g *PostgresGrammar) compileOffset(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+) string {
 	off, ok := state.GetOffset()
 	if !ok {
-		return "", tracker
+		return ""
 	}
-	return fmt.Sprintf("OFFSET %d", off), tracker
+	return fmt.Sprintf("OFFSET %d", off)
 }

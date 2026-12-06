@@ -10,19 +10,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.einride.tech/aip/pagination"
+	freightv1 "go.einride.tech/aip/proto/gen/einride/example/freight/v1"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/grammar"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
-	freightv1 "go.einride.tech/aip/proto/gen/einride/example/freight/v1"
 )
 
 // dummyDecimalSubject is a dummy decimal subject for testing.
 type dummyDecimalSubject struct{}
-
-// mockRelation is a mock relation implementation for testing.
-type mockRelation struct{}
 
 // Eq performs an equal comparison.
 func (d dummyDecimalSubject) Eq(
@@ -90,22 +89,9 @@ func (d dummyDecimalSubject) Lte(
 	}
 }
 
-// GetRelationQuery returns the query state provider for the relation.
-func (r mockRelation) GetRelationQuery() contract.QueryStateProvider {
-	return nil
-}
-
-// EagerLoad implements the EagerLoad method for mockRelation.
-func (r mockRelation) EagerLoad(
-	_ context.Context,
-	_ contract.DB,
-	_ []testModel,
-) error {
-	return nil
-}
-
-// Test_QueryBuilder_ColumnsAST tests standard and nullable columns.
 func Test_QueryBuilder_ColumnsAST(t *testing.T) {
+	t.Parallel()
+
 	// 1. Base Column Check
 	eqCond := testSchema.Email.Eq("test@example.com").(where.BasicWhere)
 	assert.Equal(t, "email", eqCond.Column)
@@ -136,8 +122,9 @@ func Test_QueryBuilder_ColumnsAST(t *testing.T) {
 	assert.Equal(t, "admin%", prefixCond.Value)
 }
 
-// Test_QueryBuilder_TerminalExecutions tests execution of queries.
 func Test_QueryBuilder_TerminalExecutions(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -195,9 +182,9 @@ func Test_QueryBuilder_TerminalExecutions(t *testing.T) {
 	require.Len(t, paginated.Items, 2)
 }
 
-// Test_QueryBuilder_TerminalExecutions_ErrorPaths tests query execution
-// error flows.
 func Test_QueryBuilder_TerminalExecutions_ErrorPaths(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -223,50 +210,50 @@ func Test_QueryBuilder_TerminalExecutions_ErrorPaths(t *testing.T) {
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("mock rows.Err error"),
+		errRows: errors.New("mock rows.Err error"),
 	}
-	dbErr := &mockDb{queryRows: mRows}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{queryRows: mRows}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbErr.Get(ctx)
+	_, err = qbFail.Get(ctx)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "mock rows.Err error")
 
 	// 3. Test PaginateAip158 error path when cloned.Get fails
-	dbGetErr := &mockDb{queryErr: errors.New("mock query error")}
-	qbGetErr := NewQueryBuilder[testModel, testMutator](
-		dbGetErr,
+	dbGetFail := &mockDb{errQuery: errors.New("mock query error")}
+	qbGetFail := NewQueryBuilder[testModel, testMutator](
+		dbGetFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
 	req := &freightv1.ListShippersRequest{PageSize: 5}
-	_, err = qbGetErr.PaginateAip158(ctx, req, 10)
+	_, err = qbGetFail.PaginateAip158(ctx, req, 10)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "mock query error")
 
 	// 4. Test Get scan error
-	mRowsScanErr := &mockRows{
+	mRowsScanFail := &mockRows{
 		cols: []string{"id", "email"},
 		records: [][]any{
 			{"not-an-int", "alice@example.com"},
 		},
 	}
-	dbGetScanErr := &mockDb{queryRows: mRowsScanErr}
-	qbGetScanErr := NewQueryBuilder[testModel, testMutator](
-		dbGetScanErr,
+	dbGetScanFail := &mockDb{queryRows: mRowsScanFail}
+	qbGetScanFail := NewQueryBuilder[testModel, testMutator](
+		dbGetScanFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbGetScanErr.Get(ctx)
+	_, err = qbGetScanFail.Get(ctx)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed scanning database row")
 
@@ -278,17 +265,18 @@ func Test_QueryBuilder_TerminalExecutions_ErrorPaths(t *testing.T) {
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	reqTokenErr := &freightv1.ListShippersRequest{
+	reqTokenFail := &freightv1.ListShippersRequest{
 		PageSize:  2,
 		PageToken: "invalid-token",
 	}
-	_, err = qbToken.PaginateAip158(ctx, reqTokenErr, 10)
+	_, err = qbToken.PaginateAip158(ctx, reqTokenFail, 10)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse page token")
 }
 
-// Test_QueryBuilder_PaginateAip158 tests AIP-158 pagination implementation.
 func Test_QueryBuilder_PaginateAip158(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -355,9 +343,9 @@ func Test_QueryBuilder_PaginateAip158(t *testing.T) {
 	require.Error(t, errInvalid)
 
 	// 4. DB Query Error
-	dbErr := &mockDb{queryErr: errors.New("aip158 get failed")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errQuery: errors.New("aip158 get failed")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
@@ -366,8 +354,8 @@ func Test_QueryBuilder_PaginateAip158(t *testing.T) {
 	req3 := &freightv1.ListShippersRequest{
 		PageSize: 2,
 	}
-	_, errErr := qbErr.PaginateAip158(ctx, req3, 10)
-	require.Error(t, errErr)
+	_, errFailure := qbFail.PaginateAip158(ctx, req3, 10)
+	require.Error(t, errFailure)
 
 	// 5. Unspecified Page Size (defaults to defaultPageSize)
 	mRowsDefaultSize := &mockRows{
@@ -386,8 +374,9 @@ func Test_QueryBuilder_PaginateAip158(t *testing.T) {
 	require.Len(t, resDefault.Items, 1)
 }
 
-// Test_QueryBuilder_OrderByAip132 tests ordering of AIP-132 standards.
 func Test_QueryBuilder_OrderByAip132(t *testing.T) {
+	t.Parallel()
+
 	g := grammar.NewPostgresGrammar()
 
 	mapColumnNameToOrderFunc := map[string]func(
@@ -500,8 +489,9 @@ func Test_QueryBuilder_OrderByAip132(t *testing.T) {
 	}
 }
 
-// Test_QueryBuilder_WhereAip160 tests the AIP-160 filter transpilation.
 func Test_QueryBuilder_WhereAip160(t *testing.T) {
+	t.Parallel()
+
 	g := grammar.NewPostgresGrammar()
 
 	globalFields := []contract.Aip160Field[contract.Where]{
@@ -522,7 +512,8 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 		](testSchema.Email),
 	}
 
-	mapColumnNameToAip160Field := map[string]contract.Aip160Field[contract.Where]{
+	type fieldMap = map[string]contract.Aip160Field[contract.Where]
+	mapColumnNameToAip160Field := fieldMap{
 		"id": fields.NewIntegerField[
 			int64,
 			contract.Where,
@@ -613,11 +604,11 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 			name:        "Field filter AND global search",
 			filter:      `id = 10 AND "alice@example.com"`,
 			globals:     globalFields,
-			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE (("name" ILIKE $1 OR "email" ILIKE $2) AND "id" = $3)`,
+			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("id" = $1 AND ("name" ILIKE $2 OR "email" ILIKE $3))`,
 			expectedBindings: []any{
-				"%alice@example.com%",
-				"%alice@example.com%",
 				int64(10),
+				"%alice@example.com%",
+				"%alice@example.com%",
 			},
 		},
 		{
@@ -631,13 +622,13 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 			name:        "Compound AND",
 			filter:      `id = 10 AND email = "p1@example.com"`,
 			globals:     globalFields,
-			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("email" = $1 AND "id" = $2)`,
+			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("id" = $1 AND "email" = $2)`,
 		},
 		{
 			name:        "Compound OR",
 			filter:      `id = 10 OR email = "p1@example.com"`,
 			globals:     globalFields,
-			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("email" = $1 OR "id" = $2)`,
+			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("id" = $1 OR "email" = $2)`,
 		},
 		{
 			name:        "Negation",
@@ -649,7 +640,7 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 			name:        "Complex nested logic",
 			filter:      `(id = 10 OR email = "p1@example.com") AND id < 20`,
 			globals:     globalFields,
-			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE ("id" < $1 AND ("email" = $2 OR "id" = $3))`,
+			expectedSql: `SELECT "id", "email" FROM "public"."users" WHERE (("id" = $1 OR "email" = $2) AND "id" < $3)`,
 		},
 		{
 			name:        "Exact decimal comparison Gt",
@@ -798,8 +789,9 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 	}
 }
 
-// Test_QueryBuilder_Getters tests all basic getters of QueryBuilder.
 func Test_QueryBuilder_Getters(t *testing.T) {
+	t.Parallel()
+
 	qb := NewQueryBuilder[testModel, testMutator](
 		&mockDb{},
 		grammar.NewPostgresGrammar(),
@@ -837,8 +829,9 @@ func Test_QueryBuilder_Getters(t *testing.T) {
 	assert.Equal(t, uint64(5), off)
 }
 
-// Test_QueryBuilder_With tests the With method.
 func Test_QueryBuilder_With(t *testing.T) {
+	t.Parallel()
+
 	qb := NewQueryBuilder[testModel, testMutator](
 		&mockDb{},
 		grammar.NewPostgresGrammar(),
@@ -846,14 +839,15 @@ func Test_QueryBuilder_With(t *testing.T) {
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	rel := mockRelation{}
+	rel := &mockRelation{}
 	res := qb.With(rel)
 	assert.NotNil(t, res)
 	assert.Len(t, res.relations, 1)
 }
 
-// Test_QueryBuilder_Fluent tests fluent API methods.
 func Test_QueryBuilder_Fluent(t *testing.T) {
+	t.Parallel()
+
 	qb := NewQueryBuilder[testModel, testMutator](
 		&mockDb{},
 		grammar.NewPostgresGrammar(),
@@ -872,8 +866,9 @@ func Test_QueryBuilder_Fluent(t *testing.T) {
 	assert.Len(t, qb4.GetHavings(), 1)
 }
 
-// Test_QueryBuilder_OrderBy tests the OrderBy method.
 func Test_QueryBuilder_OrderBy(t *testing.T) {
+	t.Parallel()
+
 	qb := NewQueryBuilder[testModel, testMutator](
 		&mockDb{},
 		grammar.NewPostgresGrammar(),
@@ -886,8 +881,9 @@ func Test_QueryBuilder_OrderBy(t *testing.T) {
 	assert.Len(t, qb.GetOrders(), 1)
 }
 
-// Test_QueryBuilder_First tests the First method.
 func Test_QueryBuilder_First(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -926,24 +922,25 @@ func Test_QueryBuilder_First(t *testing.T) {
 	)
 	_, err = qbEmpty.First(ctx)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows))
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 	// Case 3: DB error
-	dbErr := &mockDb{queryErr: errors.New("db select error")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errQuery: errors.New("db select error")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errDb := qbErr.First(ctx)
+	_, errDb := qbFail.First(ctx)
 	require.Error(t, errDb)
 	assert.Contains(t, errDb.Error(), "db select error")
 }
 
-// Test_QueryBuilder_MutatorToColumnValues tests the mutatorToColumnValues.
 func Test_QueryBuilder_MutatorToColumnValues(t *testing.T) {
+	t.Parallel()
+
 	qb := NewQueryBuilder[testModel, testMutator](
 		&mockDb{},
 		grammar.NewPostgresGrammar(),
@@ -961,8 +958,9 @@ func Test_QueryBuilder_MutatorToColumnValues(t *testing.T) {
 	assert.Equal(t, "test@email.com", vals[0].Value)
 }
 
-// Test_QueryBuilder_Insert tests Insert and InsertMany.
 func Test_QueryBuilder_Insert(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -999,18 +997,18 @@ func Test_QueryBuilder_Insert(t *testing.T) {
 	assert.False(t, inserted)
 
 	// Case 3: Insert Error
-	dbErr := &mockDb{execErr: errors.New("exec fail")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errExec: errors.New("exec fail")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	inserted, errErr := qbErr.Insert(ctx, mut)
-	require.Error(t, errErr)
+	inserted, errFailure := qbFail.Insert(ctx, mut)
+	require.Error(t, errFailure)
 	assert.False(t, inserted)
-	assert.Contains(t, errErr.Error(), "exec fail")
+	assert.Contains(t, errFailure.Error(), "exec fail")
 
 	// Case 4: InsertMany Success
 	dbMany := &mockDb{execResult: pgconn.NewCommandTag("INSERT 0 2")}
@@ -1031,8 +1029,9 @@ func Test_QueryBuilder_Insert(t *testing.T) {
 	assert.Equal(t, int64(0), affectedEmpty)
 }
 
-// Test_QueryBuilder_OnConflict tests OnConflictUpdate and OnConflictDoNothing.
 func Test_QueryBuilder_OnConflict(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1141,22 +1140,23 @@ func Test_QueryBuilder_OnConflict(t *testing.T) {
 	assert.False(t, inserted)
 
 	// Case 4: Error during Insert with OnConflict
-	dbErr := &mockDb{execErr: errors.New("exec conflict fail")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errExec: errors.New("exec conflict fail")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	inserted, err = qbErr.OnConflictDoNothing(testSchema.ID).Insert(ctx, mut)
+	inserted, err = qbFail.OnConflictDoNothing(testSchema.ID).Insert(ctx, mut)
 	require.Error(t, err)
 	assert.False(t, inserted)
 	assert.Contains(t, err.Error(), "exec conflict fail")
 }
 
-// Test_QueryBuilder_UpdateAndDelete tests Update, UpdateMany, and Delete.
 func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1195,7 +1195,7 @@ func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
 	)
 	err = qbZero.Update(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows))
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 	// 3. Update Multiple Rows -> rolls back and returns error
 	mTxMulti := &mockTx{}
@@ -1213,50 +1213,50 @@ func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
 	)
 	err = qbMulti.Update(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, contract.ErrMultipleRowsAffected))
+	assert.ErrorIs(t, err, contract.ErrMultipleRowsAffected)
 	assert.True(t, mTxMulti.rolledBack)
 
 	// 4. Update Execution Error
-	dbErr := &mockDb{execErr: errors.New("update failed")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errExec: errors.New("update failed")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	err = qbErr.Update(ctx, mut)
+	err = qbFail.Update(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "update failed")
 
 	// 5. Update Begin Error
-	dbBeginErr := &mockDb{err: errors.New("tx begin fail")}
-	qbBeginErr := NewQueryBuilder[testModel, testMutator](
-		dbBeginErr,
+	dbBeginFail := &mockDb{err: errors.New("tx begin fail")}
+	qbBeginFail := NewQueryBuilder[testModel, testMutator](
+		dbBeginFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	err = qbBeginErr.Update(ctx, mut)
+	err = qbBeginFail.Update(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to begin update transaction")
 
 	// 6. Update Commit Error
-	mTxCommitErr := &mockTx{err: errors.New("tx commit fail")}
-	dbCommitErr := &mockDb{
+	mTxCommitFail := &mockTx{err: errors.New("tx commit fail")}
+	dbCommitFail := &mockDb{
 		execResult: pgconn.NewCommandTag("UPDATE 1"),
-		mockTx:     mTxCommitErr,
+		mockTx:     mTxCommitFail,
 	}
-	mTxCommitErr.db = dbCommitErr
-	qbCommitErr := NewQueryBuilder[testModel, testMutator](
-		dbCommitErr,
+	mTxCommitFail.db = dbCommitFail
+	qbCommitFail := NewQueryBuilder[testModel, testMutator](
+		dbCommitFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	err = qbCommitErr.Update(ctx, mut)
+	err = qbCommitFail.Update(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed committing update transaction")
 
@@ -1278,15 +1278,15 @@ func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
 	require.NoError(t, err)
 
 	// 9. UpdateMany Error
-	dbManyErr := &mockDb{execErr: errors.New("bulk update failed")}
-	qbManyErr := NewQueryBuilder[testModel, testMutator](
-		dbManyErr,
+	dbManyFail := &mockDb{errExec: errors.New("bulk update failed")}
+	qbManyFail := NewQueryBuilder[testModel, testMutator](
+		dbManyFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	err = qbManyErr.UpdateMany(ctx, mut)
+	err = qbManyFail.UpdateMany(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bulk update failed")
 
@@ -1295,7 +1295,7 @@ func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
 	require.NoError(t, err)
 
 	// 11. Delete Error
-	dbErrDel := &mockDb{execErr: errors.New("delete failed")}
+	dbErrDel := &mockDb{errExec: errors.New("delete failed")}
 	qbErrDel := NewQueryBuilder[testModel, testMutator](
 		dbErrDel,
 		compiler,
@@ -1308,8 +1308,9 @@ func Test_QueryBuilder_UpdateAndDelete(t *testing.T) {
 	assert.Contains(t, err.Error(), "delete failed")
 }
 
-// Test_QueryBuilder_InsertReturning tests InsertReturning methods.
 func Test_QueryBuilder_InsertReturning(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1350,42 +1351,43 @@ func Test_QueryBuilder_InsertReturning(t *testing.T) {
 	)
 	_, err = qbEmpty.InsertReturning(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows))
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 	// Case 3: DB Query error
-	dbErr := &mockDb{queryErr: errors.New("query error")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errQuery: errors.New("query error")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errQuery := qbErr.InsertReturning(ctx, mut)
+	_, errQuery := qbFail.InsertReturning(ctx, mut)
 	require.Error(t, errQuery)
 	assert.Contains(t, errQuery.Error(), "query error")
 
 	// Case 4: Scan error
-	mRowsScanErr := &mockRows{
+	mRowsScanFail := &mockRows{
 		cols: []string{"id", "email"},
 		records: [][]any{
 			{"not-an-int", "test@test.com"},
 		},
 	}
-	dbScanErr := &mockDb{queryRows: mRowsScanErr}
-	qbScanErr := NewQueryBuilder[testModel, testMutator](
-		dbScanErr,
+	dbScanFail := &mockDb{queryRows: mRowsScanFail}
+	qbScanFail := NewQueryBuilder[testModel, testMutator](
+		dbScanFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errScan := qbScanErr.InsertReturning(ctx, mut)
+	_, errScan := qbScanFail.InsertReturning(ctx, mut)
 	require.Error(t, errScan)
 }
 
-// Test_QueryBuilder_OnConflictReturning tests OnConflict with returning.
 func Test_QueryBuilder_OnConflictReturning(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1431,12 +1433,12 @@ func Test_QueryBuilder_OnConflictReturning(t *testing.T) {
 		testSchema.ID,
 	).InsertReturning(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows))
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 }
 
-// Test_QueryBuilder_UpdateReturning tests UpdateReturning and
-// UpdateManyReturning.
 func Test_QueryBuilder_UpdateReturning(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1483,7 +1485,7 @@ func Test_QueryBuilder_UpdateReturning(t *testing.T) {
 	)
 	_, err = qbEmpty.UpdateReturning(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, pgx.ErrNoRows))
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 	// Case 3: Multiple rows -> rolls back and returns error
 	mTxMulti := &mockTx{}
@@ -1508,19 +1510,19 @@ func Test_QueryBuilder_UpdateReturning(t *testing.T) {
 	)
 	_, err = qbMulti.UpdateReturning(ctx, mut)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, contract.ErrMultipleRowsAffected))
+	assert.ErrorIs(t, err, contract.ErrMultipleRowsAffected)
 	assert.True(t, mTxMulti.rolledBack)
 
 	// Case 4: Begin error
-	dbBeginErr := &mockDb{err: errors.New("begin fail")}
-	qbBeginErr := NewQueryBuilder[testModel, testMutator](
-		dbBeginErr,
+	dbBeginFail := &mockDb{err: errors.New("begin fail")}
+	qbBeginFail := NewQueryBuilder[testModel, testMutator](
+		dbBeginFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbBeginErr.UpdateReturning(ctx, mut)
+	_, err = qbBeginFail.UpdateReturning(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to begin update transaction")
 
@@ -1531,20 +1533,20 @@ func Test_QueryBuilder_UpdateReturning(t *testing.T) {
 			{int64(10), "update@test.com"},
 		},
 	}
-	mTxCommitErr := &mockTx{err: errors.New("commit fail")}
-	dbCommitErr := &mockDb{
+	mTxCommitFail := &mockTx{err: errors.New("commit fail")}
+	dbCommitFail := &mockDb{
 		queryRows: mRowsCommit,
-		mockTx:    mTxCommitErr,
+		mockTx:    mTxCommitFail,
 	}
-	mTxCommitErr.db = dbCommitErr
-	qbCommitErr := NewQueryBuilder[testModel, testMutator](
-		dbCommitErr,
+	mTxCommitFail.db = dbCommitFail
+	qbCommitFail := NewQueryBuilder[testModel, testMutator](
+		dbCommitFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbCommitErr.UpdateReturning(ctx, mut)
+	_, err = qbCommitFail.UpdateReturning(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed committing update transaction")
 
@@ -1569,57 +1571,57 @@ func Test_QueryBuilder_UpdateReturning(t *testing.T) {
 	assert.Equal(t, int64(10), resMany[0].ID)
 
 	// Case 7: DB Query error
-	dbErr := &mockDb{queryErr: errors.New("update query error")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errQuery: errors.New("update query error")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbErr.UpdateReturning(ctx, mut)
+	_, err = qbFail.UpdateReturning(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "update query error")
 
 	// Case 8: Scan error
-	mRowsScanErr := &mockRows{
+	mRowsScanFail := &mockRows{
 		cols: []string{"id", "email"},
 		records: [][]any{
 			{"not-an-int", "test@test.com"},
 		},
 	}
-	dbScanErr := &mockDb{queryRows: mRowsScanErr}
-	qbScanErr := NewQueryBuilder[testModel, testMutator](
-		dbScanErr,
+	dbScanFail := &mockDb{queryRows: mRowsScanFail}
+	qbScanFail := NewQueryBuilder[testModel, testMutator](
+		dbScanFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbScanErr.UpdateReturning(ctx, mut)
+	_, err = qbScanFail.UpdateReturning(ctx, mut)
 	require.Error(t, err)
 
 	// Case 9: UpdateManyReturning Query error
-	_, err = qbErr.UpdateManyReturning(ctx, mut)
+	_, err = qbFail.UpdateManyReturning(ctx, mut)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "update query error")
 
 	// Case 10: UpdateManyReturning Scan error
-	mRowsManyScanErr := &mockRows{
+	mRowsManyScanFail := &mockRows{
 		cols: []string{"id", "email"},
 		records: [][]any{
 			{"not-an-int", "test@test.com"},
 		},
 	}
-	dbManyScanErr := &mockDb{queryRows: mRowsManyScanErr}
-	qbManyScanErr := NewQueryBuilder[testModel, testMutator](
-		dbManyScanErr,
+	dbManyScanFail := &mockDb{queryRows: mRowsManyScanFail}
+	qbManyScanFail := NewQueryBuilder[testModel, testMutator](
+		dbManyScanFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, err = qbManyScanErr.UpdateManyReturning(ctx, mut)
+	_, err = qbManyScanFail.UpdateManyReturning(ctx, mut)
 	require.Error(t, err)
 
 	// Case 11: UpdateReturning Empty Mutator Error (does not begin transaction)
@@ -1641,9 +1643,9 @@ func Test_QueryBuilder_UpdateReturning(t *testing.T) {
 	assert.Contains(t, err.Error(), "update mutator has no fields set")
 }
 
-// Test_QueryBuilder_Clone_OnConflict tests that Clone performs a deep copy
-// of the onConflict metadata.
 func Test_QueryBuilder_Clone_OnConflict(t *testing.T) {
+	t.Parallel()
+
 	db := &mockDb{}
 	compiler := grammar.NewPostgresGrammar()
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -1679,8 +1681,9 @@ func Test_QueryBuilder_Clone_OnConflict(t *testing.T) {
 	)
 }
 
-// Test_QueryBuilder_DeleteReturning tests DeleteReturning method.
 func Test_QueryBuilder_DeleteReturning(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1706,39 +1709,40 @@ func Test_QueryBuilder_DeleteReturning(t *testing.T) {
 	assert.Equal(t, "delete@test.com", res[0].Email)
 
 	// Case 2: DB Query error
-	dbErr := &mockDb{queryErr: errors.New("delete query error")}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{errQuery: errors.New("delete query error")}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errQuery := qbErr.DeleteReturning(ctx)
+	_, errQuery := qbFail.DeleteReturning(ctx)
 	require.Error(t, errQuery)
 	assert.Contains(t, errQuery.Error(), "delete query error")
 
 	// Case 3: Scan error
-	mRowsScanErr := &mockRows{
+	mRowsScanFail := &mockRows{
 		cols: []string{"id", "email"},
 		records: [][]any{
 			{"not-an-int", "test@test.com"},
 		},
 	}
-	dbScanErr := &mockDb{queryRows: mRowsScanErr}
-	qbScanErr := NewQueryBuilder[testModel, testMutator](
-		dbScanErr,
+	dbScanFail := &mockDb{queryRows: mRowsScanFail}
+	qbScanFail := NewQueryBuilder[testModel, testMutator](
+		dbScanFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errScan := qbScanErr.DeleteReturning(ctx)
+	_, errScan := qbScanFail.DeleteReturning(ctx)
 	require.Error(t, errScan)
 }
 
-// Test_QueryBuilder_PaginateWithCount tests PaginateWithCount method.
 func Test_QueryBuilder_PaginateWithCount(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1783,7 +1787,7 @@ func Test_QueryBuilder_PaginateWithCount(t *testing.T) {
 	// Case 3: Get Items Query error
 	dbErrGet := &mockDb{
 		queryRowValue: &mockRow{value: 100},
-		queryErr:      errors.New("get query error"),
+		errQuery:      errors.New("get query error"),
 	}
 	qbErrGet := NewQueryBuilder[testModel, testMutator](
 		dbErrGet,
@@ -1797,8 +1801,9 @@ func Test_QueryBuilder_PaginateWithCount(t *testing.T) {
 	assert.Contains(t, errGet.Error(), "get query error")
 }
 
-// Test_QueryBuilder_Aggregates tests Min, Max, Avg, and Sum methods.
 func Test_QueryBuilder_Aggregates(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1816,15 +1821,15 @@ func Test_QueryBuilder_Aggregates(t *testing.T) {
 	assert.Equal(t, int64(5), minVal)
 
 	// Min Error
-	dbErr := &mockDb{queryRowValue: &mockRow{err: errors.New("min err")}}
-	qbErr := NewQueryBuilder[testModel, testMutator](
-		dbErr,
+	dbFail := &mockDb{queryRowValue: &mockRow{err: errors.New("min err")}}
+	qbFail := NewQueryBuilder[testModel, testMutator](
+		dbFail,
 		compiler,
 		testTable,
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	_, errMin := qbErr.Min(ctx, testSchema.ID)
+	_, errMin := qbFail.Min(ctx, testSchema.ID)
 	require.Error(t, errMin)
 	assert.Contains(t, errMin.Error(), "min err")
 
@@ -1842,7 +1847,7 @@ func Test_QueryBuilder_Aggregates(t *testing.T) {
 	assert.Equal(t, int64(20), maxVal)
 
 	// Max Error
-	_, errMax := qbErr.Max(ctx, testSchema.ID)
+	_, errMax := qbFail.Max(ctx, testSchema.ID)
 	require.Error(t, errMax)
 	assert.Contains(t, errMax.Error(), "min err")
 
@@ -1860,7 +1865,7 @@ func Test_QueryBuilder_Aggregates(t *testing.T) {
 	assert.Equal(t, int64(12), avgVal)
 
 	// Avg Error
-	_, errAvg := qbErr.Avg(ctx, testSchema.ID)
+	_, errAvg := qbFail.Avg(ctx, testSchema.ID)
 	require.Error(t, errAvg)
 	assert.Contains(t, errAvg.Error(), "min err")
 
@@ -1878,13 +1883,14 @@ func Test_QueryBuilder_Aggregates(t *testing.T) {
 	assert.Equal(t, int64(50), sumVal)
 
 	// Sum Error
-	_, errSum := qbErr.Sum(ctx, testSchema.ID)
+	_, errSum := qbFail.Sum(ctx, testSchema.ID)
 	require.Error(t, errSum)
 	assert.Contains(t, errSum.Error(), "min err")
 }
 
-// Test_QueryBuilder_Get_RowIterationError tests row iteration error in Get.
 func Test_QueryBuilder_Get_RowIterationError(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1893,7 +1899,7 @@ func Test_QueryBuilder_Get_RowIterationError(t *testing.T) {
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("iteration failed"),
+		errRows: errors.New("iteration failed"),
 	}
 	db := &mockDb{queryRows: mRows}
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -1908,10 +1914,11 @@ func Test_QueryBuilder_Get_RowIterationError(t *testing.T) {
 	assert.Contains(t, err.Error(), "iteration failed")
 }
 
-// Test_QueryBuilder_InsertManyReturning_RowIterationError tests row error.
 func Test_QueryBuilder_InsertManyReturning_RowIterationError(
 	t *testing.T,
 ) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1920,7 +1927,7 @@ func Test_QueryBuilder_InsertManyReturning_RowIterationError(
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("insert iter failed"),
+		errRows: errors.New("insert iter failed"),
 	}
 	db := &mockDb{queryRows: mRows}
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -1930,16 +1937,17 @@ func Test_QueryBuilder_InsertManyReturning_RowIterationError(
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	muts := []testMutator{{}}
+	muts := []testMutator{{Email: new("alice@example.com")}}
 	_, err := qb.InsertManyReturning(ctx, muts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "insert iter failed")
 }
 
-// Test_QueryBuilder_UpdateManyReturning_RowIterationError tests row error.
 func Test_QueryBuilder_UpdateManyReturning_RowIterationError(
 	t *testing.T,
 ) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1948,7 +1956,7 @@ func Test_QueryBuilder_UpdateManyReturning_RowIterationError(
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("update iter failed"),
+		errRows: errors.New("update iter failed"),
 	}
 	db := &mockDb{queryRows: mRows}
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -1965,11 +1973,11 @@ func Test_QueryBuilder_UpdateManyReturning_RowIterationError(
 	assert.Contains(t, err.Error(), "update iter failed")
 }
 
-// Test_QueryBuilder_UpdateReturning_RowIterationError tests row error
-// in update.
 func Test_QueryBuilder_UpdateReturning_RowIterationError(
 	t *testing.T,
 ) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -1978,7 +1986,7 @@ func Test_QueryBuilder_UpdateReturning_RowIterationError(
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("update iter failed"),
+		errRows: errors.New("update iter failed"),
 	}
 	db := &mockDb{queryRows: mRows}
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -1995,11 +2003,11 @@ func Test_QueryBuilder_UpdateReturning_RowIterationError(
 	assert.Contains(t, err.Error(), "update iter failed")
 }
 
-// Test_QueryBuilder_DeleteReturning_RowIterationError tests row error
-// in delete.
 func Test_QueryBuilder_DeleteReturning_RowIterationError(
 	t *testing.T,
 ) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
@@ -2008,7 +2016,7 @@ func Test_QueryBuilder_DeleteReturning_RowIterationError(
 		records: [][]any{
 			{int64(1), "alice@example.com"},
 		},
-		rowsErr: errors.New("delete iter failed"),
+		errRows: errors.New("delete iter failed"),
 	}
 	db := &mockDb{queryRows: mRows}
 	qb := NewQueryBuilder[testModel, testMutator](
@@ -2023,12 +2031,13 @@ func Test_QueryBuilder_DeleteReturning_RowIterationError(
 	assert.Contains(t, err.Error(), "delete iter failed")
 }
 
-// Test_QueryBuilder_Paginate_Error tests error path of Paginate.
 func Test_QueryBuilder_Paginate_Error(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	compiler := grammar.NewPostgresGrammar()
 
-	db := &mockDb{queryErr: errors.New("paginate get failed")}
+	db := &mockDb{errQuery: errors.New("paginate get failed")}
 	qb := NewQueryBuilder[testModel, testMutator](
 		db,
 		compiler,
@@ -2041,9 +2050,9 @@ func Test_QueryBuilder_Paginate_Error(t *testing.T) {
 	assert.Contains(t, err.Error(), "paginate get failed")
 }
 
-// Test_Where_WithBoolean tests WithBoolean method on all 11 concrete
-// Where structs.
 func Test_Where_WithBoolean(t *testing.T) {
+	t.Parallel()
+
 	// 1. BasicWhere
 	var w1 contract.Where = where.BasicWhere{Boolean: contract.BoolAnd}
 	res1 := w1.WithBoolean(contract.BoolOr)
@@ -2101,6 +2110,8 @@ func Test_Where_WithBoolean(t *testing.T) {
 }
 
 func Test_QueryBuilder_PaginateByKey(t *testing.T) {
+	t.Parallel()
+
 	compiler := grammar.NewPostgresGrammar()
 
 	tests := []struct {
@@ -2244,7 +2255,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 	errTests := []struct {
 		name      string
 		cancelCtx bool
-		queryErr  error
+		errQuery  error
 		wantErr   error
 	}{
 		{
@@ -2254,7 +2265,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name:     "query error yields error",
-			queryErr: errors.New("db failed"),
+			errQuery: errors.New("db failed"),
 		},
 	}
 
@@ -2300,22 +2311,189 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
 			}
-			db := &mockDb{queryErr: tt.queryErr}
+			db := &mockDb{errQuery: tt.errQuery}
 			qb := NewQueryBuilder[testModel, testMutator](
 				db, compiler, testTable, testModelHydrate, testMutatorDehydrate,
 			)
 
-			var gotErr error
+			var errGot error
 			for _, err := range qb.PaginateByKey(
 				ctx, []contract.Column[testModel]{testSchema.ID},
 				contract.SortAsc, 2,
 			) {
-				gotErr = err
+				errGot = err
 			}
-			require.Error(t, gotErr)
+			require.Error(t, errGot)
 			if tt.wantErr != nil {
-				require.ErrorIs(t, gotErr, tt.wantErr)
+				require.ErrorIs(t, errGot, tt.wantErr)
 			}
 		})
 	}
+}
+
+func Test_QueryBuilder_AdditionalCoverage(t *testing.T) {
+	t.Parallel()
+
+	g := grammar.NewPostgresGrammar()
+
+	t.Run("Select and GetSelectedColumns", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		qb.Select(testSchema.Email)
+		assert.Equal(t, []string{"email"}, qb.GetSelectedColumns())
+	})
+
+	t.Run("GetColumnCastAndTypedSlice known and unknown", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		cast, typed, isArr := qb.GetColumnCastAndTypedSlice(
+			"id", []any{int64(1), int64(2)},
+		)
+		assert.Equal(t, "::bigint[]", cast)
+		assert.Equal(t, []int64{1, 2}, typed)
+		assert.False(t, isArr)
+
+		cast, typed, isArr = qb.GetColumnCastAndTypedSlice(
+			"unknown_col", []any{"a"},
+		)
+		assert.Equal(t, "::text[]", cast)
+		assert.Equal(t, []any{"a"}, typed)
+		assert.False(t, isArr)
+	})
+
+	t.Run("Get with eager load success and error", func(t *testing.T) {
+		t.Parallel()
+
+		rel := &mockRelation{}
+		db := &mockDb{
+			queryRows: &mockRows{
+				records: [][]any{{int64(1), "a@b.com"}},
+			},
+		}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		res, err := qb.With(rel).Get(t.Context())
+		require.NoError(t, err)
+		require.Len(t, res, 1)
+		assert.True(t, rel.called)
+		assert.Equal(t, res, rel.parents)
+
+		errRel := errors.New("eager load failed")
+		dbFail := &mockDb{
+			queryRows: &mockRows{
+				records: [][]any{{int64(1), "a@b.com"}},
+			},
+		}
+		qbFail := NewQueryBuilder[testModel, testMutator](
+			dbFail, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		_, err = qbFail.With(&mockRelation{err: errRel}).Get(t.Context())
+		assert.ErrorIs(t, err, errRel)
+	})
+
+	t.Run("UpdateMany empty mutator and InsertManyReturning empty", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		err := qb.UpdateMany(t.Context(), testMutator{})
+		assert.Error(t, err)
+
+		res, err := qb.InsertManyReturning(t.Context(), nil)
+		assert.NoError(t, err)
+		assert.Nil(t, res)
+
+		_, err = qb.InsertMany(t.Context(), []testMutator{{}})
+		assert.Error(t, err)
+
+		_, err = qb.InsertManyReturning(t.Context(), []testMutator{{}})
+		assert.Error(t, err)
+	})
+
+	t.Run("Paginate overflow and PaginateAip158 default page size", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		_, err := qb.Paginate(t.Context(), ^uint64(0), 0)
+		assert.Error(t, err)
+
+		reqZero := &freightv1.ListShipmentsRequest{PageSize: 0}
+		_, err = qb.PaginateAip158(t.Context(), reqZero, 0)
+		assert.Error(t, err)
+
+		db := &mockDb{
+			queryRows: &mockRows{
+				records: [][]any{
+					{int64(1), "a@b.com"},
+					{int64(2), "b@b.com"},
+					{int64(3), "c@b.com"},
+				},
+			},
+		}
+		qb2 := NewQueryBuilder[testModel, testMutator](
+			db, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		res, err := qb2.PaginateAip158(t.Context(), reqZero, 2)
+		require.NoError(t, err)
+		assert.Len(t, res.Items, 2)
+		assert.NotEmpty(t, res.NextPageToken)
+
+		nextReq := &freightv1.ListShipmentsRequest{
+			PageSize:  0,
+			PageToken: res.NextPageToken,
+		}
+		tok, err := pagination.ParsePageToken(nextReq)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), tok.Offset)
+	})
+
+	t.Run("PaginateByKey validation guards", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		seqEmpty := qb.PaginateByKey(t.Context(), nil, contract.SortAsc, 10)
+		for _, err := range seqEmpty {
+			assert.Error(t, err)
+		}
+		cols := []contract.Column[testModel]{testSchema.ID}
+		seqZero := qb.PaginateByKey(t.Context(), cols, contract.SortAsc, 0)
+		for _, err := range seqZero {
+			assert.Error(t, err)
+		}
+
+		qbMissingKey := qb.Clone().Select(testSchema.Email)
+		seqMissing := qbMissingKey.PaginateByKey(
+			t.Context(), cols, contract.SortAsc, 10,
+		)
+		for _, err := range seqMissing {
+			assert.Error(t, err)
+		}
+	})
+
+	t.Run("Clone deep copies aggregate", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		qb.aggregate = &contract.AggregateState{
+			Function: contract.AggCount,
+			Column:   "*",
+		}
+		cloned := qb.Clone()
+		cloned.aggregate.Column = "id"
+		assert.Equal(t, "*", qb.aggregate.Column)
+	})
 }

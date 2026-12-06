@@ -3,9 +3,13 @@ package single
 import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
 )
+
+// aip160FieldMap maps column names to AIP-160 field evaluators.
+type aip160FieldMap = map[string]contract.Aip160Field[contract.Where]
 
 // GlobalGroupAip160Fields defines global search fields for Group models.
 var GlobalGroupAip160Fields = []contract.Aip160Field[contract.Where]{
@@ -16,7 +20,7 @@ var GlobalGroupAip160Fields = []contract.Aip160Field[contract.Where]{
 }
 
 // MapGroupColumnToAip160Field maps Group column names to AIP-160 fields.
-var MapGroupColumnToAip160Field = map[string]contract.Aip160Field[contract.Where]{
+var MapGroupColumnToAip160Field = aip160FieldMap{
 	"id": fields.NewUUIDField[
 		uuid.UUID,
 		contract.Where,
@@ -40,7 +44,7 @@ var GlobalPostAip160Fields = []contract.Aip160Field[contract.Where]{
 }
 
 // MapPostColumnToAip160Field maps Post column names to AIP-160 fields.
-var MapPostColumnToAip160Field = map[string]contract.Aip160Field[contract.Where]{
+var MapPostColumnToAip160Field = aip160FieldMap{
 	"id": fields.NewIntegerField[
 		int64,
 		contract.Where,
@@ -68,7 +72,7 @@ var GlobalUserAip160Fields = []contract.Aip160Field[contract.Where]{
 }
 
 // MapUserColumnToAip160Field maps User column names to AIP-160 fields.
-var MapUserColumnToAip160Field = map[string]contract.Aip160Field[contract.Where]{
+var MapUserColumnToAip160Field = aip160FieldMap{
 	"id": fields.NewIntegerField[
 		int64,
 		contract.Where,

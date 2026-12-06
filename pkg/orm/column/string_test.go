@@ -4,11 +4,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_StringColumn_Contains tests the Contains method of StringColumn.
 func Test_StringColumn_Contains(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -19,8 +21,9 @@ func Test_StringColumn_Contains(t *testing.T) {
 	assert.Equal(t, `%foo\_bar\%baz\\qux%`, w2.GetValue())
 }
 
-// Test_StringColumn_ContainsFold tests the ContainsFold method of StringColumn.
 func Test_StringColumn_ContainsFold(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -31,8 +34,9 @@ func Test_StringColumn_ContainsFold(t *testing.T) {
 	assert.Equal(t, `%foo\_bar\%baz\\qux%`, w2.GetValue())
 }
 
-// Test_StringColumn_HasPrefix tests the HasPrefix method of StringColumn.
 func Test_StringColumn_HasPrefix(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -43,8 +47,9 @@ func Test_StringColumn_HasPrefix(t *testing.T) {
 	assert.Equal(t, `foo\_bar\%baz\\qux%`, w2.GetValue())
 }
 
-// Test_StringColumn_HasSuffix tests the HasSuffix method of StringColumn.
 func Test_StringColumn_HasSuffix(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -55,8 +60,9 @@ func Test_StringColumn_HasSuffix(t *testing.T) {
 	assert.Equal(t, `%foo\_bar\%baz\\qux`, w2.GetValue())
 }
 
-// Test_StringColumn_Like tests the Like method of StringColumn.
 func Test_StringColumn_Like(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -64,8 +70,9 @@ func Test_StringColumn_Like(t *testing.T) {
 	assert.Equal(t, `raw_%pattern\`, w.GetValue())
 }
 
-// Test_StringColumn_ILike tests the ILike method of StringColumn.
 func Test_StringColumn_ILike(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}
@@ -73,8 +80,9 @@ func Test_StringColumn_ILike(t *testing.T) {
 	assert.Equal(t, `raw_%pattern\`, w.GetValue())
 }
 
-// Test_StringColumn_TextSearchMatch tests TextSearchMatch of StringColumn.
 func Test_StringColumn_TextSearchMatch(t *testing.T) {
+	t.Parallel()
+
 	c := StringColumn[any, string]{
 		Name: "s",
 	}

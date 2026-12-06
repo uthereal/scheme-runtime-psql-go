@@ -4,29 +4,60 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_NullWhere_GetColumn tests GetColumn of NullWhere.
-func Test_NullWhere_GetColumn(t *testing.T) {
-	w := NullWhere{
-		Column: "deleted_at",
+func Test_NullWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    NullWhere
+	}{
+		{
+			name: "is null",
+			w: NullWhere{
+				Column:  "deleted_at",
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
+		{
+			name: "is not null",
+			w: NullWhere{
+				Column:  "verified_at",
+				Not:     true,
+				Boolean: contract.BoolOr,
+			},
+		},
 	}
-	assert.Equal(t, "deleted_at", w.GetColumn())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.Column, tt.w.GetColumn())
+			assert.Equal(t, tt.w.Not, tt.w.IsNot())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_NullWhere_IsNot tests IsNot of NullWhere.
-func Test_NullWhere_IsNot(t *testing.T) {
-	w := NullWhere{
-		Not: true,
-	}
-	assert.True(t, w.IsNot())
-}
+func Test_NullWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_NullWhere_GetBoolean tests GetBoolean of NullWhere.
-func Test_NullWhere_GetBoolean(t *testing.T) {
-	w := NullWhere{
-		Boolean: contract.BoolOr,
+	orig := NullWhere{
+		Column:  "deleted_at",
+		Not:     true,
+		Boolean: contract.BoolAnd,
 	}
-	assert.Equal(t, contract.BoolOr, w.GetBoolean())
+
+	updated, ok := orig.WithBoolean(contract.BoolOr).(NullWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, orig.Column, updated.GetColumn())
+	assert.True(t, updated.IsNot())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
 }

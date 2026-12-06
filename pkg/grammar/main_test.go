@@ -20,6 +20,12 @@ type mockQueryState struct {
 	onConflict     *contract.OnConflictClause
 }
 
+// unknownWhere is a test-only contract.Where implementation for panic tests.
+type unknownWhere struct{}
+
+// unknownOrder is a test-only contract.Order implementation for panic tests.
+type unknownOrder struct{}
+
 // GetSchemaName returns the schema name of the query state.
 func (m mockQueryState) GetSchemaName() string {
 	return m.schemaName
@@ -86,13 +92,14 @@ func (m mockQueryState) GetOffset() (uint64, bool) {
 	return *m.offset, true
 }
 
-// GetColumnCastAndTypedSlice is a mock implementation that returns the cast
-// type and formatted slice.
+// GetColumnCastAndTypedSlice returns the mock cast suffix, typed slice, and
+// array flag for colName.
 func (m mockQueryState) GetColumnCastAndTypedSlice(
 	colName string,
 	slice []any,
-) (string, any, bool) {
-	if colName == "id" {
+) (cast string, typed any, isArray bool) {
+	switch colName {
+	case "id":
 		res := make([]int64, len(slice))
 		for i, v := range slice {
 			if v == nil {
@@ -101,18 +108,38 @@ func (m mockQueryState) GetColumnCastAndTypedSlice(
 			res[i] = v.(int64)
 		}
 		return "::bigint[]", res, false
-	}
-	res := make([]string, len(slice))
-	for i, v := range slice {
-		if v == nil {
-			continue
+	case "tags":
+		res := make([]string, len(slice))
+		for i, v := range slice {
+			if v == nil {
+				continue
+			}
+			res[i] = v.(string)
 		}
-		res[i] = v.(string)
+		return "::text[]", res, true
+	default:
+		res := make([]string, len(slice))
+		for i, v := range slice {
+			if v == nil {
+				continue
+			}
+			res[i] = v.(string)
+		}
+		return "::text[]", res, false
 	}
-	return "::text[]", res, false
 }
 
 // GetOnConflict returns the conflict resolution clause.
 func (m mockQueryState) GetOnConflict() *contract.OnConflictClause {
 	return m.onConflict
+}
+
+// GetBoolean returns an empty boolean operator.
+func (unknownWhere) GetBoolean() contract.BooleanOperator {
+	return ""
+}
+
+// WithBoolean returns unknownWhere unchanged.
+func (unknownWhere) WithBoolean(_ contract.BooleanOperator) contract.Where {
+	return unknownWhere{}
 }

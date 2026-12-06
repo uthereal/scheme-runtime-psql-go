@@ -1,15 +1,15 @@
 package fields
 
 import (
-	"fmt"
 	"time"
+
+	luciaip160 "go.chromium.org/luci/common/data/aip160"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
-	luciaip160 "go.chromium.org/luci/common/data/aip160"
 )
 
-// durationField is a filter field for duration (time.Duration) columns.
+// durationField is a filter field for duration columns.
 type durationField[T time.Duration, R any] struct {
 	subject contract.Aip160DurationSubject[T, R]
 }
@@ -42,23 +42,5 @@ func (f *durationField[T, R]) BuildCondition(
 	if err != nil {
 		return zero, err
 	}
-	switch op {
-	case contract.OpEq:
-		return f.subject.Eq(T(val)), nil
-	case contract.OpNotEq:
-		return f.subject.Neq(T(val)), nil
-	case contract.OpGt:
-		return f.subject.Gt(T(val)), nil
-	case contract.OpGtEq:
-		return f.subject.Gte(T(val)), nil
-	case contract.OpLt:
-		return f.subject.Lt(T(val)), nil
-	case contract.OpLtEq:
-		return f.subject.Lte(T(val)), nil
-	default:
-		return zero, fmt.Errorf(
-			"unsupported operator %q for duration field",
-			op,
-		)
-	}
+	return buildOrderedCondition(f.subject, op, T(val), "duration")
 }

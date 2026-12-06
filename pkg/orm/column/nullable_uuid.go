@@ -2,6 +2,7 @@ package column
 
 import (
 	"github.com/google/uuid"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"

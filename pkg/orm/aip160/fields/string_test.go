@@ -4,8 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 // mockStringSubject is a mock implementation of Aip160StringSubject.
@@ -26,15 +27,17 @@ func (m mockStringSubject) ContainsFold(val string) string {
 	return m.ContainsFoldFunc(val)
 }
 
-// Test_StringField_Type tests the Type method of stringField.
 func Test_StringField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockStringSubject{}
 	f := NewStringField[string, string](subject)
 	assert.Equal(t, contract.TypeString, f.Type())
 }
 
-// Test_StringField_ValidateArg tests ValidateArg of stringField.
 func Test_StringField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockStringSubject{}
 	f := NewStringField[string, string](subject)
 
@@ -47,8 +50,9 @@ func Test_StringField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_StringField_BuildCondition tests BuildCondition of stringField.
 func Test_StringField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockStringSubject{
 		EqFunc:           func(v string) string { return "eq" },
 		NeqFunc:          func(v string) string { return "neq" },

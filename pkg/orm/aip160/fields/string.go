@@ -3,9 +3,10 @@ package fields
 import (
 	"fmt"
 
+	luciaip160 "go.chromium.org/luci/common/data/aip160"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
-	luciaip160 "go.chromium.org/luci/common/data/aip160"
 )
 
 // stringField represents a filter field for string columns.
@@ -14,10 +15,7 @@ type stringField[T ~string, R any] struct {
 }
 
 // NewStringField creates a new filter field for string-like columns.
-func NewStringField[
-	T ~string,
-	R any,
-](
+func NewStringField[T ~string, R any](
 	subject contract.Aip160StringSubject[T, R],
 ) contract.Aip160Field[R] {
 	return &stringField[T, R]{subject: subject}

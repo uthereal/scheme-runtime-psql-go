@@ -1,3 +1,5 @@
+// Package single demonstrates generated Scheme models, schemas, queries, and
+// integration tests for a single PostgreSQL schema.
 package single
 
 import (

@@ -1,6 +1,10 @@
 package where
 
-import "github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+import (
+	"slices"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+)
 
 // InWhere represents a set-membership evaluation
 // condition (e.g., column IN (values)).
@@ -16,10 +20,10 @@ func (w InWhere) GetColumn() string {
 	return w.Column
 }
 
-// GetValues returns the slice of literal values being checked
+// GetValues returns a copy of the literal values being checked
 // for set membership.
 func (w InWhere) GetValues() []any {
-	return w.Values
+	return slices.Clone(w.Values)
 }
 
 // IsNot returns true if the check is "NOT IN".
@@ -35,6 +39,7 @@ func (w InWhere) GetBoolean() contract.BooleanOperator {
 // WithBoolean returns a copy of the condition with the new conjunction
 // operator.
 func (w InWhere) WithBoolean(op contract.BooleanOperator) contract.Where {
+	w.Values = slices.Clone(w.Values)
 	w.Boolean = op
 	return w
 }

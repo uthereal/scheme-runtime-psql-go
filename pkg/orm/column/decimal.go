@@ -2,6 +2,7 @@ package column
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )

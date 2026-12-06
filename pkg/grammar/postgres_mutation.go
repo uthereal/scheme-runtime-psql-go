@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 // CompileInsert compiles an INSERT statement for multiple rows of column
-// values using high-performance Postgres UNNEST array functions.
+// values using PostgreSQL UNNEST array functions.
 func (g *PostgresGrammar) CompileInsert(
 	state contract.QueryStateProvider,
 	values [][]contract.ColumnValue,
@@ -17,11 +18,6 @@ func (g *PostgresGrammar) CompileInsert(
 	if len(values) == 0 {
 		return "", nil
 	}
-	tracker := bindingsTracker{values: make([]any, 0)}
-
-	schemaName := state.GetSchemaName()
-	tableName := state.GetTableName()
-	table := pgx.Identifier{schemaName, tableName}.Sanitize()
 
 	var rawColumns []string
 	mapColumnToIndex := make(map[string]int)
@@ -34,11 +30,13 @@ func (g *PostgresGrammar) CompileInsert(
 			}
 		}
 	}
-
-	columns := make([]string, len(rawColumns))
-	for i, col := range rawColumns {
-		columns[i] = sanitizeColumn(col)
+	if len(rawColumns) == 0 {
+		return "", nil
 	}
+
+	tracker := &bindingsTracker{values: make([]any, 0, len(rawColumns))}
+	table := sanitizeTable(state.GetSchemaName(), state.GetTableName())
+	columns := sanitizeColumns(rawColumns)
 
 	// Vertically slice values into per-column arrays using a single
 	// contiguous backing slice.
@@ -56,7 +54,7 @@ func (g *PostgresGrammar) CompileInsert(
 	}
 
 	// Bind each column's array as a single placeholder with explicit
-	// Postgres casting.
+	// PostgreSQL casting.
 	placeholders := make([]string, len(columns))
 	selectCols := make([]string, len(columns))
 	aliasCols := make([]string, len(columns))
@@ -65,24 +63,14 @@ func (g *PostgresGrammar) CompileInsert(
 			colName,
 			columnArrays[i],
 		)
-		ph, tk := tracker.Bind(typedArray)
-		tracker = tk
-		placeholders[i] = ph + suffix
-
-		colIdx := i + 1
-		aliasCols[i] = fmt.Sprintf("unnested_column_%d", colIdx)
-		switch isArray {
-		case true:
-			selectCols[i] = fmt.Sprintf(
-				"unnested.unnested_column_%d%s",
-				colIdx,
-				suffix,
-			)
-		case false:
-			selectCols[i] = fmt.Sprintf(
-				"unnested.unnested_column_%d",
-				colIdx,
-			)
+		alias := fmt.Sprintf("unnested_column_%d", i+1)
+		aliasCols[i] = alias
+		if isArray {
+			placeholders[i] = tracker.Bind(typedArray) + "::text[]"
+			selectCols[i] = "unnested." + alias + suffix
+		} else {
+			placeholders[i] = tracker.Bind(typedArray) + suffix
+			selectCols[i] = "unnested." + alias
 		}
 	}
 
@@ -95,12 +83,9 @@ func (g *PostgresGrammar) CompileInsert(
 		strings.Join(aliasCols, ", "),
 	)
 
-	conflict := state.GetOnConflict()
-	if conflict != nil && conflict.Action != contract.OnConflictNone {
-		conflictSql := g.compileOnConflict(conflict)
-		if conflictSql != "" {
-			sql = fmt.Sprintf("%s %s", sql, conflictSql)
-		}
+	conflictSql := g.compileOnConflict(state.GetOnConflict())
+	if conflictSql != "" {
+		sql = fmt.Sprintf("%s %s", sql, conflictSql)
 	}
 
 	return sql, tracker.values
@@ -117,15 +102,7 @@ func (g *PostgresGrammar) CompileInsertReturning(
 	if sql == "" {
 		return "", nil
 	}
-	if len(returning) == 0 {
-		return sql, bindings
-	}
-	wrapped := make([]string, len(returning))
-	for i, col := range returning {
-		wrapped[i] = sanitizeColumn(col)
-	}
-	sql = fmt.Sprintf("%s RETURNING %s", sql, strings.Join(wrapped, ", "))
-	return sql, bindings
+	return appendReturning(sql, returning), bindings
 }
 
 // CompileUpdate compiles an UPDATE statement for a slice of assignment
@@ -137,16 +114,13 @@ func (g *PostgresGrammar) CompileUpdate(
 	if len(values) == 0 {
 		return "", nil
 	}
-	tracker := bindingsTracker{values: make([]any, 0)}
 
-	schemaName := state.GetSchemaName()
-	tableName := state.GetTableName()
-	table := pgx.Identifier{schemaName, tableName}.Sanitize()
+	tracker := &bindingsTracker{values: make([]any, 0, len(values))}
+	table := sanitizeTable(state.GetSchemaName(), state.GetTableName())
 
 	assignments := make([]string, len(values))
 	for i, val := range values {
-		var placeholder string
-		placeholder, tracker = tracker.Bind(val.Value)
+		placeholder := tracker.Bind(val.Value)
 		assignments[i] = fmt.Sprintf(
 			"%s = %s",
 			sanitizeColumn(val.Column),
@@ -160,11 +134,7 @@ func (g *PostgresGrammar) CompileUpdate(
 		strings.Join(assignments, ", "),
 	)
 
-	var wheresSql string
-	wheresSql, tracker = g.compileWheresRaw(
-		state.GetWheres(),
-		tracker,
-	)
+	wheresSql := g.compileWheresRaw(state.GetWheres(), tracker)
 	if wheresSql != "" {
 		sql = fmt.Sprintf("%s WHERE %s", sql, wheresSql)
 	}
@@ -183,31 +153,18 @@ func (g *PostgresGrammar) CompileUpdateReturning(
 	if sql == "" {
 		return "", nil
 	}
-	if len(returning) == 0 {
-		return sql, bindings
-	}
-	wrapped := make([]string, len(returning))
-	for i, col := range returning {
-		wrapped[i] = sanitizeColumn(col)
-	}
-	sql = fmt.Sprintf("%s RETURNING %s", sql, strings.Join(wrapped, ", "))
-	return sql, bindings
+	return appendReturning(sql, returning), bindings
 }
 
 // CompileDelete compiles a DELETE statement.
 func (g *PostgresGrammar) CompileDelete(
 	state contract.QueryStateProvider,
 ) (string, []any) {
-	tracker := bindingsTracker{values: make([]any, 0)}
-
-	schemaName := state.GetSchemaName()
-	tableName := state.GetTableName()
-	table := pgx.Identifier{schemaName, tableName}.Sanitize()
+	tracker := &bindingsTracker{}
+	table := sanitizeTable(state.GetSchemaName(), state.GetTableName())
 
 	sql := fmt.Sprintf("DELETE FROM %s", table)
-
-	var wheresSql string
-	wheresSql, tracker = g.compileWheresRaw(state.GetWheres(), tracker)
+	wheresSql := g.compileWheresRaw(state.GetWheres(), tracker)
 	if wheresSql != "" {
 		sql = fmt.Sprintf("%s WHERE %s", sql, wheresSql)
 	}
@@ -222,50 +179,33 @@ func (g *PostgresGrammar) CompileDeleteReturning(
 	returning []string,
 ) (string, []any) {
 	sql, bindings := g.CompileDelete(state)
-	if len(returning) == 0 {
-		return sql, bindings
-	}
-	wrapped := make([]string, len(returning))
-	for i, col := range returning {
-		wrapped[i] = sanitizeColumn(col)
-	}
-	sql = fmt.Sprintf("%s RETURNING %s", sql, strings.Join(wrapped, ", "))
-	return sql, bindings
+	return appendReturning(sql, returning), bindings
 }
 
 // compileOnConflict formats an ON CONFLICT clause for insert statements.
 func (g *PostgresGrammar) compileOnConflict(
 	clause *contract.OnConflictClause,
 ) string {
-	if clause.Action == contract.OnConflictNone {
+	if clause == nil || clause.Action == contract.OnConflictNone {
 		return ""
 	}
 
 	wrappedConflicts := make([]string, len(clause.ConflictColumns))
 	for i, col := range clause.ConflictColumns {
-		wrappedConflicts[i] = sanitizeColumn(col)
+		wrappedConflicts[i] = pgx.Identifier{col}.Sanitize()
 	}
 	conflictTarget := strings.Join(wrappedConflicts, ", ")
 
 	switch clause.Action {
 	case contract.OnConflictDoNothing:
-		if len(wrappedConflicts) > 0 {
-			return fmt.Sprintf("ON CONFLICT (%s) DO NOTHING", conflictTarget)
-		}
-		return "ON CONFLICT DO NOTHING"
+		return formatDoNothing(conflictTarget)
 	case contract.OnConflictDoUpdate:
 		if len(wrappedConflicts) == 0 || len(clause.UpdateColumns) == 0 {
-			if len(wrappedConflicts) > 0 {
-				return fmt.Sprintf(
-					"ON CONFLICT (%s) DO NOTHING",
-					conflictTarget,
-				)
-			}
-			return "ON CONFLICT DO NOTHING"
+			return formatDoNothing(conflictTarget)
 		}
 		updates := make([]string, len(clause.UpdateColumns))
 		for i, col := range clause.UpdateColumns {
-			sanitized := sanitizeColumn(col)
+			sanitized := pgx.Identifier{col}.Sanitize()
 			updates[i] = fmt.Sprintf("%s = EXCLUDED.%s", sanitized, sanitized)
 		}
 		return fmt.Sprintf(
@@ -276,4 +216,26 @@ func (g *PostgresGrammar) compileOnConflict(
 	default:
 		return ""
 	}
+}
+
+// appendReturning appends a RETURNING clause to sql when returning is
+// non-empty.
+func appendReturning(sql string, returning []string) string {
+	if len(returning) == 0 {
+		return sql
+	}
+	return fmt.Sprintf(
+		"%s RETURNING %s",
+		sql,
+		strings.Join(sanitizeColumns(returning), ", "),
+	)
+}
+
+// formatDoNothing formats an ON CONFLICT DO NOTHING clause with an optional
+// target column list.
+func formatDoNothing(conflictTarget string) string {
+	if conflictTarget != "" {
+		return fmt.Sprintf("ON CONFLICT (%s) DO NOTHING", conflictTarget)
+	}
+	return "ON CONFLICT DO NOTHING"
 }

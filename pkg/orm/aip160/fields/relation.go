@@ -3,8 +3,9 @@ package fields
 import (
 	"fmt"
 
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	luciaip160 "go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 // relatedField represents a filter field for relation columns.
@@ -50,5 +51,12 @@ func (f *relatedField[R]) BuildCondition(
 			err,
 		)
 	}
-	return f.mapper(childCond)
+	mapped, err := f.mapper(childCond)
+	if err != nil {
+		return zero, fmt.Errorf(
+			"failed to map child condition -> %w",
+			err,
+		)
+	}
+	return mapped, nil
 }

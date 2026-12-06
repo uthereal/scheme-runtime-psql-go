@@ -5,73 +5,139 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
-func Test_IntervalColumn_Gt(t *testing.T) {
+func Test_IntervalColumn_Comparisons(t *testing.T) {
+	t.Parallel()
+
 	c := IntervalColumn[any, pgtype.Interval]{
 		Column: Column[any, pgtype.Interval]{Name: "duration"},
 	}
-	w := c.Gt(pgtype.Interval{Days: 1, Valid: true})
-	assert.NotNil(t, w)
-}
+	val := pgtype.Interval{Days: 1, Valid: true}
 
-func Test_IntervalColumn_Gte(t *testing.T) {
-	c := IntervalColumn[any, pgtype.Interval]{
-		Column: Column[any, pgtype.Interval]{Name: "duration"},
+	tests := []struct {
+		name   string
+		cond   contract.Where
+		wantOp contract.ComparisonOperator
+	}{
+		{name: "Gt", cond: c.Gt(val), wantOp: contract.OpGreaterThan},
+		{name: "Gte", cond: c.Gte(val), wantOp: contract.OpGreaterThanOrEqual},
+		{name: "Lt", cond: c.Lt(val), wantOp: contract.OpLessThan},
+		{name: "Lte", cond: c.Lte(val), wantOp: contract.OpLessThanOrEqual},
 	}
-	w := c.Gte(pgtype.Interval{Days: 1, Valid: true})
-	assert.NotNil(t, w)
-}
 
-func Test_IntervalColumn_Lt(t *testing.T) {
-	c := IntervalColumn[any, pgtype.Interval]{
-		Column: Column[any, pgtype.Interval]{Name: "duration"},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			bw, ok := tt.cond.(where.BasicWhere)
+			require.True(t, ok)
+			assert.Equal(t, "duration", bw.Column)
+			assert.Equal(t, tt.wantOp, bw.Operator)
+			assert.Equal(t, val, bw.Value)
+		})
 	}
-	w := c.Lt(pgtype.Interval{Days: 1, Valid: true})
-	assert.NotNil(t, w)
 }
 
-func Test_IntervalColumn_Lte(t *testing.T) {
-	c := IntervalColumn[any, pgtype.Interval]{
-		Column: Column[any, pgtype.Interval]{Name: "duration"},
-	}
-	w := c.Lte(pgtype.Interval{Days: 1, Valid: true})
-	assert.NotNil(t, w)
-}
+func Test_NullableIntervalColumn(t *testing.T) {
+	t.Parallel()
 
-func Test_NullableIntervalColumn_IsNull(t *testing.T) {
-	c := NullableIntervalColumn[any, pgtype.Interval]{
-		IntervalColumn: IntervalColumn[any, pgtype.Interval]{
-			Column: Column[any, pgtype.Interval]{Name: "duration"},
-		},
-	}
-	assert.NotNil(t, c.IsNull())
-	assert.NotNil(t, c.IsNotNull())
-}
-
-func Test_NullableIntervalColumn_EqPtr(t *testing.T) {
 	c := NullableIntervalColumn[any, pgtype.Interval]{
 		IntervalColumn: IntervalColumn[any, pgtype.Interval]{
 			Column: Column[any, pgtype.Interval]{Name: "duration"},
 		},
 	}
 	val := pgtype.Interval{Days: 2, Valid: true}
-	assert.NotNil(t, c.EqPtr(&val))
-	assert.NotNil(t, c.NeqPtr(&val))
-	assert.NotNil(t, c.GtPtr(&val))
-	assert.NotNil(t, c.GtePtr(&val))
-	assert.NotNil(t, c.LtPtr(&val))
-	assert.NotNil(t, c.LtePtr(&val))
-}
 
-func Test_NullableIntervalColumn_Ordering(t *testing.T) {
-	c := NullableIntervalColumn[any, pgtype.Interval]{
-		IntervalColumn: IntervalColumn[any, pgtype.Interval]{
-			Column: Column[any, pgtype.Interval]{Name: "duration"},
+	assert.Equal(t, nullWhere("duration", false), c.IsNull())
+	assert.Equal(t, nullWhere("duration", true), c.IsNotNull())
+	assert.Equal(t, basicWhere("duration", contract.OpEqual, val), c.EqPtr(&val))
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpNotEqual, val),
+		c.NeqPtr(&val),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpGreaterThan, val),
+		c.GtPtr(&val),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpGreaterThanOrEqual, val),
+		c.GtePtr(&val),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpLessThan, val),
+		c.LtPtr(&val),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpLessThanOrEqual, val),
+		c.LtePtr(&val),
+	)
+
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpGreaterThan, nil),
+		c.GtPtr(nil),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpGreaterThanOrEqual, nil),
+		c.GtePtr(nil),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpLessThan, nil),
+		c.LtPtr(nil),
+	)
+	assert.Equal(
+		t,
+		basicWhere("duration", contract.OpLessThanOrEqual, nil),
+		c.LtePtr(nil),
+	)
+
+	assert.Equal(
+		t,
+		order.ColumnOrder{
+			Column:    "duration",
+			Direction: contract.SortAsc,
+			Nulls:     contract.NullsFirst,
 		},
-	}
-	assert.NotNil(t, c.AscNullsFirst())
-	assert.NotNil(t, c.AscNullsLast())
-	assert.NotNil(t, c.DescNullsFirst())
-	assert.NotNil(t, c.DescNullsLast())
+		c.AscNullsFirst(),
+	)
+	assert.Equal(
+		t,
+		order.ColumnOrder{
+			Column:    "duration",
+			Direction: contract.SortAsc,
+			Nulls:     contract.NullsLast,
+		},
+		c.AscNullsLast(),
+	)
+	assert.Equal(
+		t,
+		order.ColumnOrder{
+			Column:    "duration",
+			Direction: contract.SortDesc,
+			Nulls:     contract.NullsFirst,
+		},
+		c.DescNullsFirst(),
+	)
+	assert.Equal(
+		t,
+		order.ColumnOrder{
+			Column:    "duration",
+			Direction: contract.SortDesc,
+			Nulls:     contract.NullsLast,
+		},
+		c.DescNullsLast(),
+	)
 }

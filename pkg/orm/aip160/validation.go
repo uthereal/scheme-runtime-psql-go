@@ -69,15 +69,5 @@ var mapFieldTypeToAllowedOperators = map[contract.Aip160FieldType]operatorMap{
 
 // HasOperator checks if the given FieldType supports the specified operator.
 func HasOperator(t contract.Aip160FieldType, op contract.Aip160Operator) bool {
-	mapOperatorToAllowed, ok := mapFieldTypeToAllowedOperators[t]
-	if !ok {
-		return false
-	}
-
-	allowed, ok := mapOperatorToAllowed[op]
-	if !ok {
-		return false
-	}
-
-	return allowed
+	return mapFieldTypeToAllowedOperators[t][op]
 }

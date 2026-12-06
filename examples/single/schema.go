@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/relation"
 )
@@ -114,8 +115,12 @@ var Schema = struct {
 			Preferences: column.NullableJSONColumn[User, map[string]any]{
 				Name: "preferences",
 			},
-			Metadata:  column.JSONColumn[User, map[string]string]{Name: "metadata"},
-			CreatedAt: column.TimestampColumn[User, time.Time]{Name: "created_at"},
+			Metadata: column.JSONColumn[User, map[string]string]{
+				Name: "metadata",
+			},
+			CreatedAt: column.TimestampColumn[User, time.Time]{
+				Name: "created_at",
+			},
 		},
 		Profile: struct {
 			ID             column.NumericColumn[Profile, int64]

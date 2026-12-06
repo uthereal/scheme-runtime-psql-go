@@ -6,66 +6,74 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Test_NullableJSONColumn_IsNull tests the IsNull method of NullableJSONColumn.
 func Test_NullableJSONColumn_IsNull(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
 	assert.NotNil(t, c.IsNull())
 }
 
-// Test_NullableJSONColumn_IsNotNull tests IsNotNull of NullableJSONColumn.
 func Test_NullableJSONColumn_IsNotNull(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
 	assert.NotNil(t, c.IsNotNull())
 }
 
-// Test_NullableJSONColumn_EqPtr tests the EqPtr method of NullableJSONColumn.
 func Test_NullableJSONColumn_EqPtr(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
-	val := map[string]any{"foo": "bar"}
-	assert.NotNil(t, c.EqPtr(&val))
+	mapKeyToValue := map[string]any{"foo": "bar"}
+	assert.NotNil(t, c.EqPtr(&mapKeyToValue))
 }
 
-// Test_NullableJSONColumn_NeqPtr tests NeqPtr method of NullableJSONColumn.
 func Test_NullableJSONColumn_NeqPtr(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
-	val := map[string]any{"foo": "bar"}
-	assert.NotNil(t, c.NeqPtr(&val))
+	mapKeyToValue := map[string]any{"foo": "bar"}
+	assert.NotNil(t, c.NeqPtr(&mapKeyToValue))
 }
 
-// Test_NullableJSONColumn_AscNullsFirst tests AscNullsFirst.
 func Test_NullableJSONColumn_AscNullsFirst(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
 	assert.NotNil(t, c.AscNullsFirst())
 }
 
-// Test_NullableJSONColumn_AscNullsLast tests AscNullsLast.
 func Test_NullableJSONColumn_AscNullsLast(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
 	assert.NotNil(t, c.AscNullsLast())
 }
 
-// Test_NullableJSONColumn_DescNullsFirst tests DescNullsFirst.
 func Test_NullableJSONColumn_DescNullsFirst(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}
 	assert.NotNil(t, c.DescNullsFirst())
 }
 
-// Test_NullableJSONColumn_DescNullsLast tests DescNullsLast.
 func Test_NullableJSONColumn_DescNullsLast(t *testing.T) {
+	t.Parallel()
+
 	c := NullableJSONColumn[any, map[string]any]{
 		Name: "j",
 	}

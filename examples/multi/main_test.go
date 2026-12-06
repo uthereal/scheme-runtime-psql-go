@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/testutil"
 )
@@ -44,34 +45,53 @@ CREATE TABLE tenant.user_permissions (
 // pgContainer holds the shared Postgres test container instance.
 var pgContainer *testutil.PostgresContainer
 
-// TestMain manages the global Postgres test container.
 func TestMain(m *testing.M) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-
-	var err error
-	pgContainer, err = testutil.StartPostgresContainer(ctx)
-	if err != nil {
-		fmt.Printf("Failed to start Postgres container: %v\n", err)
-		os.Exit(1)
-	}
-
-	err = pgContainer.SetupTemplateDB(ctx, "multi_template_db", multiSchemaDDL)
-	if err != nil {
-		fmt.Printf("Failed to setup template DB: %v\n", err)
-		_ = testutil.StopPostgresContainer(ctx, pgContainer)
-		os.Exit(1)
-	}
-
-	code := m.Run()
-
-	_ = testutil.StopPostgresContainer(ctx, pgContainer)
-	os.Exit(code)
+	os.Exit(run(m))
 }
 
-// Test_Integration_MultiSchema verifies cross-schema insertions, queries,
-// custom enums, and bidirectional cross-schema eager loading.
+// run starts the shared Postgres container, runs tests, and tears it down.
+func run(m *testing.M) int {
+	ctxStart, cancelStart := context.WithTimeout(
+		context.Background(),
+		2*time.Minute,
+	)
+	defer cancelStart()
+
+	var err error
+	pgContainer, err = testutil.StartPostgresContainer(ctxStart)
+	if err != nil {
+		_, _ = fmt.Fprintf(
+			os.Stderr,
+			"Failed to start Postgres container: %v\n",
+			err,
+		)
+		return 1
+	}
+	defer func() {
+		ctxStop, cancelStop := context.WithTimeout(
+			context.WithoutCancel(ctxStart),
+			30*time.Second,
+		)
+		defer cancelStop()
+		_ = testutil.StopPostgresContainer(ctxStop, pgContainer)
+	}()
+
+	err = pgContainer.SetupTemplateDB(
+		ctxStart,
+		"multi_template_db",
+		multiSchemaDDL,
+	)
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Failed to setup template DB: %v\n", err)
+		return 1
+	}
+
+	return m.Run()
+}
+
 func Test_Integration_MultiSchema(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)

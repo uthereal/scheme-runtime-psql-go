@@ -4,11 +4,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_SubQueryOrder_GetQuery tests the GetQuery method of SubQueryOrder.
 func Test_SubQueryOrder_GetQuery(t *testing.T) {
+	t.Parallel()
+
 	type mockQuery struct {
 		contract.QueryStateProvider
 	}
@@ -19,17 +21,18 @@ func Test_SubQueryOrder_GetQuery(t *testing.T) {
 	assert.Equal(t, m, o.GetQuery())
 }
 
-// Test_SubQueryOrder_GetDirection tests the GetDirection method of
-// SubQueryOrder.
 func Test_SubQueryOrder_GetDirection(t *testing.T) {
+	t.Parallel()
+
 	o := SubQueryOrder{
 		Direction: contract.SortAsc,
 	}
 	assert.Equal(t, contract.SortAsc, o.GetDirection())
 }
 
-// Test_SubQueryOrder_GetNulls tests the GetNulls method of SubQueryOrder.
 func Test_SubQueryOrder_GetNulls(t *testing.T) {
+	t.Parallel()
+
 	o := SubQueryOrder{
 		Nulls: contract.NullsFirst,
 	}

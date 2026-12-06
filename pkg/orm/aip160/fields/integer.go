@@ -1,24 +1,18 @@
 package fields
 
 import (
-	"fmt"
+	luciaip160 "go.chromium.org/luci/common/data/aip160"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
-	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
-	luciaip160 "go.chromium.org/luci/common/data/aip160"
-	"golang.org/x/exp/constraints"
 )
 
 // integerField represents a filter field for integer columns.
-type integerField[T constraints.Integer, R any] struct {
+type integerField[T contract.Integer, R any] struct {
 	subject contract.Aip160NumericSubject[T, R]
 }
 
 // NewIntegerField creates a new filter field for integer-like columns.
-func NewIntegerField[
-	T constraints.Integer,
-	R any,
-](
+func NewIntegerField[T contract.Integer, R any](
 	subject contract.Aip160NumericSubject[T, R],
 ) contract.Aip160Field[R] {
 	return &integerField[T, R]{subject: subject}
@@ -29,10 +23,9 @@ func (f *integerField[T, R]) Type() contract.Aip160FieldType {
 	return contract.TypeInt
 }
 
-// ValidateArg validates that the provided argument can be coerced to an
-// integer.
+// ValidateArg validates that the provided argument can be coerced to T.
 func (f *integerField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
-	_, err := ormaip160.CoerceArgToIntConstant(arg)
+	_, err := parseTypedInt[T](arg)
 	return err
 }
 
@@ -42,27 +35,9 @@ func (f *integerField[T, R]) BuildCondition(
 	arg *luciaip160.Arg,
 ) (R, error) {
 	var zero R
-	val, err := ormaip160.CoerceArgToIntConstant(arg)
+	val, err := parseTypedInt[T](arg)
 	if err != nil {
 		return zero, err
 	}
-	switch op {
-	case contract.OpEq:
-		return f.subject.Eq(T(val)), nil
-	case contract.OpNotEq:
-		return f.subject.Neq(T(val)), nil
-	case contract.OpGt:
-		return f.subject.Gt(T(val)), nil
-	case contract.OpGtEq:
-		return f.subject.Gte(T(val)), nil
-	case contract.OpLt:
-		return f.subject.Lt(T(val)), nil
-	case contract.OpLtEq:
-		return f.subject.Lte(T(val)), nil
-	default:
-		return zero, fmt.Errorf(
-			"unsupported operator %q for integer field",
-			op,
-		)
-	}
+	return buildOrderedCondition(f.subject, op, val, "integer")
 }

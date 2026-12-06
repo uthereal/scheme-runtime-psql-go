@@ -4,346 +4,456 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
-// Test_PostgresGrammar_CompileInsert tests the compilation of insert
-// statements.
 func Test_PostgresGrammar_CompileInsert(t *testing.T) {
+	t.Parallel()
+
 	g := NewPostgresGrammar()
-	state := mockQueryState{
+	baseState := mockQueryState{
 		schemaName: "public",
 		tableName:  "users",
 	}
 
-	// 1. Basic success with multiple rows
-	values := [][]contract.ColumnValue{
+	tests := []struct {
+		name         string
+		state        mockQueryState
+		values       [][]contract.ColumnValue
+		wantSql      string
+		wantBindings []any
+	}{
 		{
-			{Column: "email", Value: "alice@example.com"},
-			{Column: "role", Value: "user"},
+			name:    "empty values",
+			state:   baseState,
+			values:  nil,
+			wantSql: "",
 		},
 		{
-			{Column: "email", Value: "bob@example.com"},
-			{Column: "role", Value: "admin"},
+			name:    "empty inner row",
+			state:   baseState,
+			values:  [][]contract.ColumnValue{{}},
+			wantSql: "",
 		},
-	}
-	sql, bindings := g.CompileInsert(state, values)
-	expectedSql := `INSERT INTO "public"."users" ("email", "role") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::text[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2)`
-	assert.Equal(t, expectedSql, sql)
-	assert.Len(t, bindings, 2)
-
-	// 2. Empty values slice
-	sqlEmpty, bindingsEmpty := g.CompileInsert(state, nil)
-	assert.Empty(t, sqlEmpty)
-	assert.Nil(t, bindingsEmpty)
-}
-
-// Test_PostgresGrammar_CompileInsertReturning tests the compilation of insert
-// statements with returning columns.
-func Test_PostgresGrammar_CompileInsertReturning(t *testing.T) {
-	g := NewPostgresGrammar()
-	state := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-	}
-
-	values := [][]contract.ColumnValue{
 		{
-			{Column: "email", Value: "alice@example.com"},
-		},
-	}
-
-	// 1. Success with returning columns
-	sql, bindings := g.CompileInsertReturning(
-		state,
-		values,
-		[]string{"id", "email"},
-	)
-	expectedSql := `INSERT INTO "public"."users" ("email") SELECT unnested.unnested_column_1 FROM UNNEST($1::text[]) AS unnested(unnested_column_1) RETURNING "id", "email"`
-	assert.Equal(t, expectedSql, sql)
-	assert.Len(t, bindings, 1)
-
-	// 2. Success with empty returning columns
-	sqlNoReturn, bindingsNoReturn := g.CompileInsertReturning(
-		state,
-		values,
-		nil,
-	)
-	expectedNoReturnSql := `INSERT INTO "public"."users" ("email") SELECT unnested.unnested_column_1 FROM UNNEST($1::text[]) AS unnested(unnested_column_1)`
-	assert.Equal(t, expectedNoReturnSql, sqlNoReturn)
-	assert.Len(t, bindingsNoReturn, 1)
-
-	// 3. Empty values returning
-	sqlEmpty, bindingsEmpty := g.CompileInsertReturning(
-		state,
-		nil,
-		[]string{"id"},
-	)
-	assert.Empty(t, sqlEmpty)
-	assert.Nil(t, bindingsEmpty)
-}
-
-// Test_PostgresGrammar_CompileUpdate tests the compilation of update
-// statements.
-func Test_PostgresGrammar_CompileUpdate(t *testing.T) {
-	g := NewPostgresGrammar()
-	state := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-	}
-
-	values := []contract.ColumnValue{
-		{Column: "email", Value: "new@example.com"},
-	}
-
-	// 1. Basic success without wheres
-	sql, bindings := g.CompileUpdate(state, values)
-	expectedSql := `UPDATE "public"."users" SET "email" = $1`
-	assert.Equal(t, expectedSql, sql)
-	assert.Len(t, bindings, 1)
-
-	// 2. Success with wheres
-	stateWithWheres := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		wheres: []contract.Where{
-			where.BasicWhere{
-				Column:   "id",
-				Operator: "=",
-				Value:    int64(1),
-				Boolean:  "AND",
+			name:  "multiple rows",
+			state: baseState,
+			values: [][]contract.ColumnValue{
+				{
+					{Column: "email", Value: "alice@example.com"},
+					{Column: "role", Value: "user"},
+				},
+				{
+					{Column: "email", Value: "bob@example.com"},
+					{Column: "role", Value: "admin"},
+				},
+			},
+			wantSql: `INSERT INTO "public"."users" ("email", "role") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::text[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2)`,
+			wantBindings: []any{
+				[]string{"alice@example.com", "bob@example.com"},
+				[]string{"user", "admin"},
 			},
 		},
-	}
-	sqlWheres, bindingsWheres := g.CompileUpdate(stateWithWheres, values)
-	expectedWheresSql := `UPDATE "public"."users" SET "email" = $1 WHERE "id" = $2`
-	assert.Equal(t, expectedWheresSql, sqlWheres)
-	assert.Len(t, bindingsWheres, 2)
-
-	// 3. Empty values slice
-	sqlEmpty, bindingsEmpty := g.CompileUpdate(state, nil)
-	assert.Empty(t, sqlEmpty)
-	assert.Nil(t, bindingsEmpty)
-}
-
-// Test_PostgresGrammar_CompileUpdateReturning tests the compilation of update
-// statements with returning columns.
-func Test_PostgresGrammar_CompileUpdateReturning(t *testing.T) {
-	g := NewPostgresGrammar()
-	state := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-	}
-
-	values := []contract.ColumnValue{
-		{Column: "email", Value: "new@example.com"},
-	}
-
-	// 1. Success with returning columns
-	sql, bindings := g.CompileUpdateReturning(
-		state,
-		values,
-		[]string{"id", "email"},
-	)
-	expectedSql := `UPDATE "public"."users" SET "email" = $1 RETURNING "id", "email"`
-	assert.Equal(t, expectedSql, sql)
-	assert.Len(t, bindings, 1)
-
-	// 2. Success with empty returning columns
-	sqlNoReturn, bindingsNoReturn := g.CompileUpdateReturning(
-		state,
-		values,
-		nil,
-	)
-	expectedNoReturnSql := `UPDATE "public"."users" SET "email" = $1`
-	assert.Equal(t, expectedNoReturnSql, sqlNoReturn)
-	assert.Len(t, bindingsNoReturn, 1)
-
-	// 3. Empty values returning
-	sqlEmpty, bindingsEmpty := g.CompileUpdateReturning(
-		state,
-		nil,
-		[]string{"id"},
-	)
-	assert.Empty(t, sqlEmpty)
-	assert.Nil(t, bindingsEmpty)
-}
-
-// Test_PostgresGrammar_CompileDelete tests the compilation of delete
-// statements.
-func Test_PostgresGrammar_CompileDelete(t *testing.T) {
-	g := NewPostgresGrammar()
-	state := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-	}
-
-	// 1. Basic success without wheres
-	sql, bindings := g.CompileDelete(state)
-	expectedSql := `DELETE FROM "public"."users"`
-	assert.Equal(t, expectedSql, sql)
-	assert.Empty(t, bindings)
-
-	// 2. Success with wheres
-	stateWithWheres := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		wheres: []contract.Where{
-			where.BasicWhere{
-				Column:   "status",
-				Operator: "=",
-				Value:    "suspended",
-				Boolean:  "AND",
+		{
+			name:  "non-rectangular rows",
+			state: baseState,
+			values: [][]contract.ColumnValue{
+				{{Column: "email", Value: "alice@example.com"}},
+				{
+					{Column: "email", Value: "bob@example.com"},
+					{Column: "role", Value: "admin"},
+				},
+			},
+			wantSql: `INSERT INTO "public"."users" ("email", "role") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::text[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2)`,
+			wantBindings: []any{
+				[]string{"alice@example.com", "bob@example.com"},
+				[]string{"", "admin"},
 			},
 		},
-	}
-	sqlWheres, bindingsWheres := g.CompileDelete(stateWithWheres)
-	expectedWheresSql := `DELETE FROM "public"."users" WHERE "status" = $1`
-	assert.Equal(t, expectedWheresSql, sqlWheres)
-	assert.Len(t, bindingsWheres, 1)
-}
-
-// Test_PostgresGrammar_CompileDeleteReturning tests the compilation of delete
-// statements with returning columns.
-func Test_PostgresGrammar_CompileDeleteReturning(t *testing.T) {
-	g := NewPostgresGrammar()
-	state := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-	}
-
-	// 1. Success with returning columns and no wheres
-	sql, bindings := g.CompileDeleteReturning(state, []string{"id"})
-	expectedSql := `DELETE FROM "public"."users" RETURNING "id"`
-	assert.Equal(t, expectedSql, sql)
-	assert.Empty(t, bindings)
-
-	// 2. Success with returning columns and wheres
-	stateWithWheres := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		wheres: []contract.Where{
-			where.BasicWhere{
-				Column:   "status",
-				Operator: "=",
-				Value:    "suspended",
-				Boolean:  "AND",
+		{
+			name:  "array column casts unnested selection",
+			state: baseState,
+			values: [][]contract.ColumnValue{
+				{{Column: "tags", Value: "{a,b}"}},
 			},
+			wantSql:      `INSERT INTO "public"."users" ("tags") SELECT unnested.unnested_column_1::text[] FROM UNNEST($1::text[]) AS unnested(unnested_column_1)`,
+			wantBindings: []any{[]string{"{a,b}"}},
+		},
+		{
+			name:  "without schema name",
+			state: mockQueryState{tableName: "users"},
+			values: [][]contract.ColumnValue{
+				{{Column: "email", Value: "a@b.com"}},
+			},
+			wantSql:      `INSERT INTO "users" ("email") SELECT unnested.unnested_column_1 FROM UNNEST($1::text[]) AS unnested(unnested_column_1)`,
+			wantBindings: []any{[]string{"a@b.com"}},
 		},
 	}
-	sqlWheres, bindingsWheres := g.CompileDeleteReturning(
-		stateWithWheres,
-		[]string{"id"},
-	)
-	expectedWheresSql := `DELETE FROM "public"."users" WHERE "status" = $1 RETURNING "id"`
-	assert.Equal(t, expectedWheresSql, sqlWheres)
-	assert.Len(t, bindingsWheres, 1)
 
-	// 3. Success with empty returning columns
-	sqlNoReturn, bindingsNoReturn := g.CompileDeleteReturning(state, nil)
-	expectedNoReturnSql := `DELETE FROM "public"."users"`
-	assert.Equal(t, expectedNoReturnSql, sqlNoReturn)
-	assert.Empty(t, bindingsNoReturn)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileInsert(tt.state, tt.values)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
 }
 
-// Test_PostgresGrammar_CompileInsert_OnConflict tests the compilation of
-// insert statements with ON CONFLICT clauses.
 func Test_PostgresGrammar_CompileInsert_OnConflict(t *testing.T) {
-	g := NewPostgresGrammar()
+	t.Parallel()
 
+	g := NewPostgresGrammar()
 	values := [][]contract.ColumnValue{
 		{
 			{Column: "id", Value: int64(1)},
 			{Column: "email", Value: "upsert@example.com"},
 		},
 	}
+	wantBindings := []any{[]int64{1}, []string{"upsert@example.com"}}
 
-	// 1. Success with DO UPDATE
-	stateUpdate := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		onConflict: &contract.OnConflictClause{
-			Action:          contract.OnConflictDoUpdate,
-			ConflictColumns: []string{"id"},
-			UpdateColumns:   []string{"email"},
+	tests := []struct {
+		name     string
+		conflict *contract.OnConflictClause
+		wantSql  string
+	}{
+		{
+			name: "on conflict none",
+			conflict: &contract.OnConflictClause{
+				Action: contract.OnConflictNone,
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2)`,
+		},
+		{
+			name: "unknown action ignored",
+			conflict: &contract.OnConflictClause{
+				Action: contract.OnConflictAction(99),
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2)`,
+		},
+		{
+			name: "do update",
+			conflict: &contract.OnConflictClause{
+				Action:          contract.OnConflictDoUpdate,
+				ConflictColumns: []string{"id"},
+				UpdateColumns:   []string{"email"},
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED."email"`,
+		},
+		{
+			name: "do nothing with target",
+			conflict: &contract.OnConflictClause{
+				Action:          contract.OnConflictDoNothing,
+				ConflictColumns: []string{"id", "email"},
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id", "email") DO NOTHING`,
+		},
+		{
+			name: "do nothing targetless",
+			conflict: &contract.OnConflictClause{
+				Action: contract.OnConflictDoNothing,
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT DO NOTHING`,
+		},
+		{
+			name: "do update empty update columns falls back to do nothing",
+			conflict: &contract.OnConflictClause{
+				Action:          contract.OnConflictDoUpdate,
+				ConflictColumns: []string{"id"},
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id") DO NOTHING`,
+		},
+		{
+			name: "do update empty conflict columns falls back to do nothing",
+			conflict: &contract.OnConflictClause{
+				Action:        contract.OnConflictDoUpdate,
+				UpdateColumns: []string{"email"},
+			},
+			wantSql: `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT DO NOTHING`,
 		},
 	}
-	sql, bindings := g.CompileInsert(stateUpdate, values)
-	expectedSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED."email"`
-	assert.Equal(t, expectedSql, sql)
-	assert.Len(t, bindings, 2)
 
-	// 2. Success with DO NOTHING
-	stateNothing := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		onConflict: &contract.OnConflictClause{
-			Action:          contract.OnConflictDoNothing,
-			ConflictColumns: []string{"id", "email"},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			state := mockQueryState{
+				schemaName: "public",
+				tableName:  "users",
+				onConflict: tt.conflict,
+			}
+			sql, bindings := g.CompileInsert(state, values)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, wantBindings, bindings)
+		})
+	}
+}
+
+func Test_PostgresGrammar_CompileInsertReturning(t *testing.T) {
+	t.Parallel()
+
+	g := NewPostgresGrammar()
+	state := mockQueryState{schemaName: "public", tableName: "users"}
+	values := [][]contract.ColumnValue{
+		{{Column: "email", Value: "alice@example.com"}},
+	}
+
+	tests := []struct {
+		name         string
+		values       [][]contract.ColumnValue
+		returning    []string
+		wantSql      string
+		wantBindings []any
+	}{
+		{
+			name:         "with returning columns",
+			values:       values,
+			returning:    []string{"id", "email"},
+			wantSql:      `INSERT INTO "public"."users" ("email") SELECT unnested.unnested_column_1 FROM UNNEST($1::text[]) AS unnested(unnested_column_1) RETURNING "id", "email"`,
+			wantBindings: []any{[]string{"alice@example.com"}},
+		},
+		{
+			name:         "without returning columns",
+			values:       values,
+			returning:    nil,
+			wantSql:      `INSERT INTO "public"."users" ("email") SELECT unnested.unnested_column_1 FROM UNNEST($1::text[]) AS unnested(unnested_column_1)`,
+			wantBindings: []any{[]string{"alice@example.com"}},
+		},
+		{
+			name:      "empty values",
+			values:    nil,
+			returning: []string{"id"},
+			wantSql:   "",
 		},
 	}
-	sqlNothing, bindingsNothing := g.CompileInsert(stateNothing, values)
-	expectedNothingSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id", "email") DO NOTHING`
-	assert.Equal(t, expectedNothingSql, sqlNothing)
-	assert.Len(t, bindingsNothing, 2)
 
-	// 3. Success with targetless DO NOTHING
-	stateTargetless := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		onConflict: &contract.OnConflictClause{
-			Action: contract.OnConflictDoNothing,
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileInsertReturning(
+				state,
+				tt.values,
+				tt.returning,
+			)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
+}
+
+func Test_PostgresGrammar_CompileUpdate(t *testing.T) {
+	t.Parallel()
+
+	g := NewPostgresGrammar()
+	values := []contract.ColumnValue{
+		{Column: "email", Value: "new@example.com"},
+	}
+
+	tests := []struct {
+		name         string
+		state        mockQueryState
+		values       []contract.ColumnValue
+		wantSql      string
+		wantBindings []any
+	}{
+		{
+			name:         "without wheres",
+			state:        mockQueryState{schemaName: "public", tableName: "users"},
+			values:       values,
+			wantSql:      `UPDATE "public"."users" SET "email" = $1`,
+			wantBindings: []any{"new@example.com"},
+		},
+		{
+			name: "with wheres",
+			state: mockQueryState{
+				schemaName: "public",
+				tableName:  "users",
+				wheres: []contract.Where{
+					where.BasicWhere{
+						Column:   "id",
+						Operator: "=",
+						Value:    int64(1),
+						Boolean:  "AND",
+					},
+				},
+			},
+			values:       values,
+			wantSql:      `UPDATE "public"."users" SET "email" = $1 WHERE "id" = $2`,
+			wantBindings: []any{"new@example.com", int64(1)},
+		},
+		{
+			name:    "empty values",
+			state:   mockQueryState{schemaName: "public", tableName: "users"},
+			values:  nil,
+			wantSql: "",
 		},
 	}
-	sqlTargetless, bindingsTargetless := g.CompileInsert(
-		stateTargetless,
-		values,
-	)
-	expectedTargetlessSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT DO NOTHING`
-	assert.Equal(t, expectedTargetlessSql, sqlTargetless)
-	assert.Len(t, bindingsTargetless, 2)
 
-	// 4. Success with DO UPDATE empty UpdateColumns fallback to DO NOTHING
-	stateEmptyUpdates := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		onConflict: &contract.OnConflictClause{
-			Action:          contract.OnConflictDoUpdate,
-			ConflictColumns: []string{"id"},
-			UpdateColumns:   []string{},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileUpdate(tt.state, tt.values)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
+}
+
+func Test_PostgresGrammar_CompileUpdateReturning(t *testing.T) {
+	t.Parallel()
+
+	g := NewPostgresGrammar()
+	state := mockQueryState{schemaName: "public", tableName: "users"}
+	values := []contract.ColumnValue{
+		{Column: "email", Value: "new@example.com"},
+	}
+
+	tests := []struct {
+		name         string
+		values       []contract.ColumnValue
+		returning    []string
+		wantSql      string
+		wantBindings []any
+	}{
+		{
+			name:         "with returning columns",
+			values:       values,
+			returning:    []string{"id", "email"},
+			wantSql:      `UPDATE "public"."users" SET "email" = $1 RETURNING "id", "email"`,
+			wantBindings: []any{"new@example.com"},
+		},
+		{
+			name:         "without returning columns",
+			values:       values,
+			returning:    nil,
+			wantSql:      `UPDATE "public"."users" SET "email" = $1`,
+			wantBindings: []any{"new@example.com"},
+		},
+		{
+			name:      "empty values",
+			values:    nil,
+			returning: []string{"id"},
+			wantSql:   "",
 		},
 	}
-	sqlEmptyUpdates, _ := g.CompileInsert(
-		stateEmptyUpdates,
-		values,
-	)
-	expectedEmptyUpdatesSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id") DO NOTHING`
-	assert.Equal(t, expectedEmptyUpdatesSql, sqlEmptyUpdates)
 
-	// 5. Success with DO UPDATE empty ConflictColumns fallback to DO NOTHING
-	stateEmptyConflicts := mockQueryState{
-		schemaName: "public",
-		tableName:  "users",
-		onConflict: &contract.OnConflictClause{
-			Action:        contract.OnConflictDoUpdate,
-			UpdateColumns: []string{"email"},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileUpdateReturning(
+				state,
+				tt.values,
+				tt.returning,
+			)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
+}
+
+func Test_PostgresGrammar_CompileDelete(t *testing.T) {
+	t.Parallel()
+
+	g := NewPostgresGrammar()
+
+	tests := []struct {
+		name         string
+		state        mockQueryState
+		wantSql      string
+		wantBindings []any
+	}{
+		{
+			name:    "without wheres",
+			state:   mockQueryState{schemaName: "public", tableName: "users"},
+			wantSql: `DELETE FROM "public"."users"`,
+		},
+		{
+			name: "with wheres",
+			state: mockQueryState{
+				schemaName: "public",
+				tableName:  "users",
+				wheres: []contract.Where{
+					where.BasicWhere{
+						Column:   "status",
+						Operator: "=",
+						Value:    "suspended",
+						Boolean:  "AND",
+					},
+				},
+			},
+			wantSql:      `DELETE FROM "public"."users" WHERE "status" = $1`,
+			wantBindings: []any{"suspended"},
 		},
 	}
-	sqlEmptyConflicts, _ := g.CompileInsert(
-		stateEmptyConflicts,
-		values,
-	)
-	expectedEmptyConflictsSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT DO NOTHING`
-	assert.Equal(t, expectedEmptyConflictsSql, sqlEmptyConflicts)
 
-	// 6. Success with DO UPDATE and RETURNING
-	sqlRet, bindingsRet := g.CompileInsertReturning(
-		stateUpdate,
-		values,
-		[]string{"id", "email"},
-	)
-	expectedRetSql := `INSERT INTO "public"."users" ("id", "email") SELECT unnested.unnested_column_1, unnested.unnested_column_2 FROM UNNEST($1::bigint[], $2::text[]) AS unnested(unnested_column_1, unnested_column_2) ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED."email" RETURNING "id", "email"`
-	assert.Equal(t, expectedRetSql, sqlRet)
-	assert.Len(t, bindingsRet, 2)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileDelete(tt.state)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
+}
+
+func Test_PostgresGrammar_CompileDeleteReturning(t *testing.T) {
+	t.Parallel()
+
+	g := NewPostgresGrammar()
+
+	tests := []struct {
+		name         string
+		state        mockQueryState
+		returning    []string
+		wantSql      string
+		wantBindings []any
+	}{
+		{
+			name:      "returning without wheres",
+			state:     mockQueryState{schemaName: "public", tableName: "users"},
+			returning: []string{"id"},
+			wantSql:   `DELETE FROM "public"."users" RETURNING "id"`,
+		},
+		{
+			name: "returning with wheres",
+			state: mockQueryState{
+				schemaName: "public",
+				tableName:  "users",
+				wheres: []contract.Where{
+					where.BasicWhere{
+						Column:   "status",
+						Operator: "=",
+						Value:    "suspended",
+						Boolean:  "AND",
+					},
+				},
+			},
+			returning:    []string{"id"},
+			wantSql:      `DELETE FROM "public"."users" WHERE "status" = $1 RETURNING "id"`,
+			wantBindings: []any{"suspended"},
+		},
+		{
+			name:      "empty returning",
+			state:     mockQueryState{schemaName: "public", tableName: "users"},
+			returning: nil,
+			wantSql:   `DELETE FROM "public"."users"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			sql, bindings := g.CompileDeleteReturning(tt.state, tt.returning)
+			assert.Equal(t, tt.wantSql, sql)
+			assert.Equal(t, tt.wantBindings, bindings)
+		})
+	}
 }

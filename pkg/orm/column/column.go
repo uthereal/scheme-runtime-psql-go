@@ -1,5 +1,5 @@
 // Package column defines the generic, strongly-typed column schemas
-// used by developers to build type-safe query constraints.
+// used to build type-safe SQL query predicates and ordering clauses.
 package column
 
 import (
@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/samber/lo"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -26,16 +26,18 @@ func (c Column[Model, Type]) ColumnName() string {
 	return c.Name
 }
 
-// PostgresCast returns the correct Postgres cast suffix based on Type.
+// PostgresCast returns the PostgreSQL array cast suffix for Type.
 func (c Column[Model, Type]) PostgresCast() string {
 	var zero Type
 	switch any(zero).(type) {
-	case string:
+	case string, *string:
 		return "::text[]"
 	case int, int32, *int, *int32:
 		return "::integer[]"
 	case int64, *int64:
 		return "::bigint[]"
+	case int16, *int16, int8, *int8:
+		return "::smallint[]"
 	case uint, *uint, uint64, *uint64:
 		return "::bigint[]"
 	case uint32, *uint32:
@@ -44,6 +46,8 @@ func (c Column[Model, Type]) PostgresCast() string {
 		return "::smallint[]"
 	case bool, *bool:
 		return "::boolean[]"
+	case float32, *float32:
+		return "::real[]"
 	case float64, *float64:
 		return "::double precision[]"
 	case time.Time, *time.Time:
@@ -89,7 +93,13 @@ func (c Column[Model, Type]) ToTypedSlice(slice []any) any {
 			if v == nil {
 				continue
 			}
-			res[i] = v.(*Type)
+			switch val := v.(type) {
+			case *Type:
+				res[i] = val
+			case Type:
+				copied := val
+				res[i] = &copied
+			}
 		}
 		return res
 	}
@@ -107,8 +117,6 @@ func (c Column[Model, Type]) ToTypedSlice(slice []any) any {
 				continue
 			}
 			res[i] = *val
-		default:
-			res[i] = v.(Type)
 		}
 	}
 	return res
@@ -128,38 +136,22 @@ func (c Column[Model, Type]) BindType() Type {
 
 // Asc returns an ascending order clause for this column.
 func (c Column[Model, Type]) Asc() contract.Order {
-	return order.ColumnOrder{
-		Column:    c.Name,
-		Direction: contract.SortAsc,
-	}
+	return columnOrder(c.Name, contract.SortAsc, "")
 }
 
 // Desc returns a descending order clause for this column.
 func (c Column[Model, Type]) Desc() contract.Order {
-	return order.ColumnOrder{
-		Column:    c.Name,
-		Direction: contract.SortDesc,
-	}
+	return columnOrder(c.Name, contract.SortDesc, "")
 }
 
 // Eq returns a standard equality check condition (e.g., column = value).
 func (c Column[Model, Type]) Eq(val Type) contract.Where {
-	return where.BasicWhere{
-		Column:   c.Name,
-		Operator: contract.OpEqual,
-		Value:    val,
-		Boolean:  contract.BoolAnd,
-	}
+	return basicWhere(c.Name, contract.OpEqual, val)
 }
 
 // Neq returns a standard inequality check condition (e.g., column != value).
 func (c Column[Model, Type]) Neq(val Type) contract.Where {
-	return where.BasicWhere{
-		Column:   c.Name,
-		Operator: contract.OpNotEqual,
-		Value:    val,
-		Boolean:  contract.BoolAnd,
-	}
+	return basicWhere(c.Name, contract.OpNotEqual, val)
 }
 
 // In returns a set-membership evaluation condition
@@ -167,7 +159,7 @@ func (c Column[Model, Type]) Neq(val Type) contract.Where {
 func (c Column[Model, Type]) In(vals ...Type) contract.Where {
 	return where.InWhere{
 		Column:  c.Name,
-		Values:  lo.ToAnySlice(vals),
+		Values:  toAnySlice(vals),
 		Not:     false,
 		Boolean: contract.BoolAnd,
 	}
@@ -178,30 +170,33 @@ func (c Column[Model, Type]) In(vals ...Type) contract.Where {
 func (c Column[Model, Type]) NotIn(vals ...Type) contract.Where {
 	return where.InWhere{
 		Column:  c.Name,
-		Values:  lo.ToAnySlice(vals),
+		Values:  toAnySlice(vals),
 		Not:     true,
 		Boolean: contract.BoolAnd,
 	}
 }
 
-// InQuery returns a set-membership evaluation condition against a
-// sub-query.
-func (c Column[Model, Type]) InQuery(subQuery any) contract.Where {
+// InQuery returns a set-membership evaluation condition against a sub-query.
+func (c Column[Model, Type]) InQuery(
+	subQuery contract.QueryStateProvider,
+) contract.Where {
 	return where.SubQueryWhere{
 		Column:   c.Name,
 		Operator: contract.OpIn,
-		Query:    subQuery.(contract.QueryStateProvider),
+		Query:    subQuery,
 		Boolean:  contract.BoolAnd,
 	}
 }
 
 // NotInQuery returns a negative set-membership evaluation condition
 // against a sub-query.
-func (c Column[Model, Type]) NotInQuery(subQuery any) contract.Where {
+func (c Column[Model, Type]) NotInQuery(
+	subQuery contract.QueryStateProvider,
+) contract.Where {
 	return where.SubQueryWhere{
 		Column:   c.Name,
 		Operator: contract.OpNotIn,
-		Query:    subQuery.(contract.QueryStateProvider),
+		Query:    subQuery,
 		Boolean:  contract.BoolAnd,
 	}
 }
@@ -227,5 +222,50 @@ func (c Column[Model, Type]) NotBetween(min Type, max Type) contract.Where {
 		Max:     max,
 		Not:     true,
 		Boolean: contract.BoolAnd,
+	}
+}
+
+// toAnySlice converts a typed slice into []any.
+func toAnySlice[T any](vals []T) []any {
+	out := make([]any, len(vals))
+	for i := range vals {
+		out[i] = vals[i]
+	}
+	return out
+}
+
+// basicWhere constructs an AND-linked BasicWhere condition.
+func basicWhere(
+	col string,
+	op contract.ComparisonOperator,
+	val any,
+) contract.Where {
+	return where.BasicWhere{
+		Column:   col,
+		Operator: op,
+		Value:    val,
+		Boolean:  contract.BoolAnd,
+	}
+}
+
+// nullWhere constructs an AND-linked NullWhere condition.
+func nullWhere(col string, not bool) contract.Where {
+	return where.NullWhere{
+		Column:  col,
+		Not:     not,
+		Boolean: contract.BoolAnd,
+	}
+}
+
+// columnOrder constructs a ColumnOrder clause.
+func columnOrder(
+	col string,
+	dir contract.SortDirection,
+	nulls contract.NullsOrder,
+) contract.Order {
+	return order.ColumnOrder{
+		Column:    col,
+		Direction: dir,
+		Nulls:     nulls,
 	}
 }

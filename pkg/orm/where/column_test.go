@@ -4,37 +4,65 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_ColumnWhere_GetFirst tests the GetFirst method of ColumnWhere.
-func Test_ColumnWhere_GetFirst(t *testing.T) {
-	w := ColumnWhere{
-		First: "created_at",
+func Test_ColumnWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    ColumnWhere
+	}{
+		{
+			name: "equality comparison",
+			w: ColumnWhere{
+				First:    "updated_at",
+				Operator: contract.OpGreaterThan,
+				Second:   "created_at",
+				Boolean:  contract.BoolAnd,
+			},
+		},
+		{
+			name: "or comparison",
+			w: ColumnWhere{
+				First:    "a",
+				Operator: contract.OpEqual,
+				Second:   "b",
+				Boolean:  contract.BoolOr,
+			},
+		},
 	}
-	assert.Equal(t, "created_at", w.GetFirst())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.First, tt.w.GetFirst())
+			assert.Equal(t, tt.w.Operator, tt.w.GetOperator())
+			assert.Equal(t, tt.w.Second, tt.w.GetSecond())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_ColumnWhere_GetOperator tests the GetOperator method of ColumnWhere.
-func Test_ColumnWhere_GetOperator(t *testing.T) {
-	w := ColumnWhere{
-		Operator: contract.OpEqual,
-	}
-	assert.Equal(t, contract.OpEqual, w.GetOperator())
-}
+func Test_ColumnWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_ColumnWhere_GetSecond tests the GetSecond method of ColumnWhere.
-func Test_ColumnWhere_GetSecond(t *testing.T) {
-	w := ColumnWhere{
-		Second: "updated_at",
+	orig := ColumnWhere{
+		First:    "updated_at",
+		Operator: contract.OpGreaterThan,
+		Second:   "created_at",
+		Boolean:  contract.BoolAnd,
 	}
-	assert.Equal(t, "updated_at", w.GetSecond())
-}
 
-// Test_ColumnWhere_GetBoolean tests the GetBoolean method of ColumnWhere.
-func Test_ColumnWhere_GetBoolean(t *testing.T) {
-	w := ColumnWhere{
-		Boolean: contract.BoolAnd,
-	}
-	assert.Equal(t, contract.BoolAnd, w.GetBoolean())
+	updated, ok := orig.WithBoolean(contract.BoolOr).(ColumnWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, orig.First, updated.GetFirst())
+	assert.Equal(t, orig.Operator, updated.GetOperator())
+	assert.Equal(t, orig.Second, updated.GetSecond())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
 }

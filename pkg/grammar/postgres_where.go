@@ -10,36 +10,34 @@ import (
 // compileWheres compiles a query state's WHERE clauses.
 func (g *PostgresGrammar) compileWheres(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var wheresSql string
-	wheresSql, tracker = g.compileWheresRaw(state.GetWheres(), tracker)
+	tracker *bindingsTracker,
+) string {
+	wheresSql := g.compileWheresRaw(state.GetWheres(), tracker)
 	if wheresSql == "" {
-		return "", tracker
+		return ""
 	}
-	return fmt.Sprintf("WHERE %s", wheresSql), tracker
+	return fmt.Sprintf("WHERE %s", wheresSql)
 }
 
 // compileHavings compiles a query state's HAVING clauses.
 func (g *PostgresGrammar) compileHavings(
 	state contract.QueryStateProvider,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var havingsSql string
-	havingsSql, tracker = g.compileWheresRaw(state.GetHavings(), tracker)
+	tracker *bindingsTracker,
+) string {
+	havingsSql := g.compileWheresRaw(state.GetHavings(), tracker)
 	if havingsSql == "" {
-		return "", tracker
+		return ""
 	}
-	return fmt.Sprintf("HAVING %s", havingsSql), tracker
+	return fmt.Sprintf("HAVING %s", havingsSql)
 }
 
 // compileWheresRaw transforms a slice of generic Where interfaces into SQL.
 func (g *PostgresGrammar) compileWheresRaw(
 	wheres []contract.Where,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+	tracker *bindingsTracker,
+) string {
 	if len(wheres) == 0 {
-		return "", tracker
+		return ""
 	}
 
 	var sb strings.Builder
@@ -50,133 +48,96 @@ func (g *PostgresGrammar) compileWheresRaw(
 		}
 
 		var conditionSql string
-		var boolean string
-
 		switch cond := w.(type) {
 		case contract.JsonWhere:
-			conditionSql, tracker = g.compileJsonWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileJsonWhere(cond, tracker)
 		case contract.SubQueryWhere:
-			conditionSql, tracker = g.compileSubQueryWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileSubQueryWhere(cond, tracker)
 		case contract.DateWhere:
-			conditionSql, tracker = g.compileDateWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileDateWhere(cond, tracker)
 		case contract.ColumnWhere:
-			conditionSql, tracker = g.compileColumnWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileColumnWhere(cond)
 		case contract.BetweenWhere:
-			conditionSql, tracker = g.compileBetweenWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileBetweenWhere(cond, tracker)
 		case contract.InWhere:
-			conditionSql, tracker = g.compileInWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileInWhere(cond, tracker)
 		case contract.BasicWhere:
-			conditionSql, tracker = g.compileBasicWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileBasicWhere(cond, tracker)
 		case contract.ExistsWhere:
-			conditionSql, tracker = g.compileExistsWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileExistsWhere(cond, tracker)
 		case contract.NullWhere:
-			conditionSql, tracker = g.compileNullWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileNullWhere(cond)
 		case contract.NestedWhere:
-			conditionSql, tracker = g.compileNestedWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileNestedWhere(cond, tracker)
 		case contract.RawWhere:
-			conditionSql, tracker = g.compileRawWhere(
-				cond,
-				tracker,
-			)
-			boolean = string(cond.GetBoolean())
+			conditionSql = g.compileRawWhere(cond, tracker)
 		default:
 			panic(fmt.Sprintf("unknown Where condition type: %T", w))
 		}
 
+		if conditionSql == "" {
+			continue
+		}
+
+		boolean := w.GetBoolean()
+		switch boolean {
+		case "":
+			boolean = contract.BoolAnd
+		case contract.BoolAnd, contract.BoolOr:
+		default:
+			panic(fmt.Sprintf("unsupported boolean operator: %s", boolean))
+		}
+
 		if sb.Len() > 0 {
-			sb.WriteString(fmt.Sprintf(" %s ", boolean))
+			sb.WriteByte(' ')
+			sb.WriteString(string(boolean))
+			sb.WriteByte(' ')
 		}
 		sb.WriteString(conditionSql)
 	}
 
-	return sb.String(), tracker
+	return sb.String()
 }
 
 // compileBasicWhere compiles standard column-value conditions.
 func (g *PostgresGrammar) compileBasicWhere(
 	w contract.BasicWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var placeholder string
-	placeholder, tracker = tracker.Bind(w.GetValue())
-	sql := fmt.Sprintf(
+	tracker *bindingsTracker,
+) string {
+	placeholder := tracker.Bind(w.GetValue())
+	return fmt.Sprintf(
 		"%s %s %s",
 		sanitizeColumn(w.GetColumn()),
 		string(w.GetOperator()),
 		placeholder,
 	)
-	return sql, tracker
 }
 
 // compileNullWhere compiles null check conditions.
-func (g *PostgresGrammar) compileNullWhere(
-	w contract.NullWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+func (g *PostgresGrammar) compileNullWhere(w contract.NullWhere) string {
 	op := "IS NULL"
 	if w.IsNot() {
 		op = "IS NOT NULL"
 	}
-	sql := fmt.Sprintf("%s %s", sanitizeColumn(w.GetColumn()), op)
-	return sql, tracker
+	return fmt.Sprintf("%s %s", sanitizeColumn(w.GetColumn()), op)
 }
 
 // compileInWhere compiles membership conditions.
 func (g *PostgresGrammar) compileInWhere(
 	w contract.InWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+	tracker *bindingsTracker,
+) string {
 	vals := w.GetValues()
 	if len(vals) == 0 {
 		if w.IsNot() {
-			return "1 = 1", tracker
+			return "1 = 1"
 		}
-		return "1 = 0", tracker
+		return "1 = 0"
 	}
 
 	placeholders := make([]string, len(vals))
 	for i, val := range vals {
-		placeholders[i], tracker = tracker.Bind(val)
+		placeholders[i] = tracker.Bind(val)
 	}
 
 	op := string(contract.OpIn)
@@ -184,132 +145,106 @@ func (g *PostgresGrammar) compileInWhere(
 		op = string(contract.OpNotIn)
 	}
 
-	sql := fmt.Sprintf(
+	return fmt.Sprintf(
 		"%s %s (%s)",
 		sanitizeColumn(w.GetColumn()),
 		op,
 		strings.Join(placeholders, ", "),
 	)
-	return sql, tracker
 }
 
 // compileBetweenWhere compiles range-boundary conditions.
 func (g *PostgresGrammar) compileBetweenWhere(
 	w contract.BetweenWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+	tracker *bindingsTracker,
+) string {
 	op := string(contract.OpBetween)
 	if w.IsNot() {
 		op = string(contract.OpNotBetween)
 	}
-	var pMin string
-	var pMax string
-	pMin, tracker = tracker.Bind(w.GetMin())
-	pMax, tracker = tracker.Bind(w.GetMax())
-	sql := fmt.Sprintf(
+	pMin := tracker.Bind(w.GetMin())
+	pMax := tracker.Bind(w.GetMax())
+	return fmt.Sprintf(
 		"%s %s %s AND %s",
 		sanitizeColumn(w.GetColumn()),
 		op,
 		pMin,
 		pMax,
 	)
-	return sql, tracker
 }
 
 // compileNestedWhere compiles logical sub-groups enclosed in parentheses.
 func (g *PostgresGrammar) compileNestedWhere(
 	w contract.NestedWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var sql string
-	sql, tracker = g.compileWheresRaw(
-		w.GetQuery().GetWheres(),
-		tracker,
-	)
-	prefix := ""
-	if w.IsNegated() {
-		prefix = "NOT "
+	tracker *bindingsTracker,
+) string {
+	query := w.GetQuery()
+	if query == nil {
+		return ""
 	}
-	return fmt.Sprintf("%s(%s)", prefix, sql), tracker
+
+	sql := g.compileWheresRaw(query.GetWheres(), tracker)
+	if sql == "" {
+		return ""
+	}
+	if w.IsNegated() {
+		return fmt.Sprintf("NOT (%s)", sql)
+	}
+	return fmt.Sprintf("(%s)", sql)
 }
 
-// compileRawWhere compiles unsafely specified raw SQL strings.
+// compileRawWhere compiles raw SQL condition fragments with ? placeholders.
 func (g *PostgresGrammar) compileRawWhere(
 	w contract.RawWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+	tracker *bindingsTracker,
+) string {
 	sql := w.GetSql()
-	bindings := w.GetBindings()
-
-	for _, bindVal := range bindings {
-		var placeholder string
-		placeholder, tracker = tracker.Bind(bindVal)
+	for _, bindVal := range w.GetBindings() {
+		if !strings.Contains(sql, "?") {
+			break
+		}
+		placeholder := tracker.Bind(bindVal)
 		sql = strings.Replace(sql, "?", placeholder, 1)
 	}
-
-	return sql, tracker
+	return sql
 }
 
 // compileColumnWhere compiles comparisons of columns with other columns.
-func (g *PostgresGrammar) compileColumnWhere(
-	w contract.ColumnWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	sql := fmt.Sprintf(
+func (g *PostgresGrammar) compileColumnWhere(w contract.ColumnWhere) string {
+	return fmt.Sprintf(
 		"%s %s %s",
 		sanitizeColumn(w.GetFirst()),
 		string(w.GetOperator()),
 		sanitizeColumn(w.GetSecond()),
 	)
-	return sql, tracker
 }
 
 // compileDateWhere compiles date-specific operations.
 func (g *PostgresGrammar) compileDateWhere(
 	w contract.DateWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
+	tracker *bindingsTracker,
+) string {
 	column := sanitizeColumn(w.GetColumn())
-	var placeholder string
-	placeholder, tracker = tracker.Bind(w.GetValue())
+	placeholder := tracker.Bind(w.GetValue())
 	operator := string(w.GetOperator())
 
 	switch strings.ToLower(w.GetType()) {
-	case "date":
+	case "date", "time":
 		return fmt.Sprintf(
-			"%s::date %s %s",
+			"%s::%s %s %s",
+			column,
+			strings.ToLower(w.GetType()),
+			operator,
+			placeholder,
+		)
+	case "year", "month", "day":
+		return fmt.Sprintf(
+			"EXTRACT(%s FROM %s) %s %s",
+			strings.ToUpper(w.GetType()),
 			column,
 			operator,
 			placeholder,
-		), tracker
-	case "year":
-		return fmt.Sprintf(
-			"EXTRACT(YEAR FROM %s) %s %s",
-			column,
-			operator,
-			placeholder,
-		), tracker
-	case "month":
-		return fmt.Sprintf(
-			"EXTRACT(MONTH FROM %s) %s %s",
-			column,
-			operator,
-			placeholder,
-		), tracker
-	case "day":
-		return fmt.Sprintf(
-			"EXTRACT(DAY FROM %s) %s %s",
-			column,
-			operator,
-			placeholder,
-		), tracker
-	case "time":
-		return fmt.Sprintf(
-			"%s::time %s %s",
-			column,
-			operator,
-			placeholder,
-		), tracker
+		)
 	default:
 		panic(fmt.Sprintf(
 			"unsupported DateWhere extract type: %s",
@@ -321,49 +256,48 @@ func (g *PostgresGrammar) compileDateWhere(
 // compileExistsWhere compiles existence assertions.
 func (g *PostgresGrammar) compileExistsWhere(
 	w contract.ExistsWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var subQuerySql string
-	subQuerySql, tracker = g.compileSelectWithTracker(
-		w.GetQuery(),
-		tracker,
-	)
+	tracker *bindingsTracker,
+) string {
+	query := w.GetQuery()
+	if query == nil {
+		return ""
+	}
+
+	subQuerySql := g.compileSelectWithTracker(query, tracker)
 	op := "EXISTS"
 	if w.IsNot() {
 		op = "NOT EXISTS"
 	}
-	return fmt.Sprintf("%s (%s)", op, subQuerySql), tracker
+	return fmt.Sprintf("%s (%s)", op, subQuerySql)
 }
 
 // compileSubQueryWhere compiles sub-query scalar checks.
 func (g *PostgresGrammar) compileSubQueryWhere(
 	w contract.SubQueryWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var subQuerySql string
-	subQuerySql, tracker = g.compileSelectWithTracker(
-		w.GetQuery(),
-		tracker,
-	)
-	sql := fmt.Sprintf(
+	tracker *bindingsTracker,
+) string {
+	query := w.GetQuery()
+	if query == nil {
+		return ""
+	}
+
+	subQuerySql := g.compileSelectWithTracker(query, tracker)
+	return fmt.Sprintf(
 		"%s %s (%s)",
 		sanitizeColumn(w.GetColumn()),
 		string(w.GetOperator()),
 		subQuerySql,
 	)
-	return sql, tracker
 }
 
 // compileJsonWhere compiles JSON path-key extract value conditions.
 func (g *PostgresGrammar) compileJsonWhere(
 	w contract.JsonWhere,
-	tracker bindingsTracker,
-) (string, bindingsTracker) {
-	var pKey string
-	var pVal string
-	pKey, tracker = tracker.Bind(w.GetKey())
-	pVal, tracker = tracker.Bind(w.GetValue())
-	sql := fmt.Sprintf(
+	tracker *bindingsTracker,
+) string {
+	pKey := tracker.Bind(w.GetKey())
+	pVal := tracker.Bind(w.GetValue())
+	return fmt.Sprintf(
 		"%s %s %s %s %s",
 		sanitizeColumn(w.GetColumn()),
 		string(contract.OpJsonGetTextField),
@@ -371,5 +305,4 @@ func (g *PostgresGrammar) compileJsonWhere(
 		string(w.GetOperator()),
 		pVal,
 	)
-	return sql, tracker
 }

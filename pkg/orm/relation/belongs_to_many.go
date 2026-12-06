@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -19,18 +23,28 @@ type BelongsToMany[
 	ChildModel any,
 	ChildModelMutator contract.Mutator,
 ] struct {
-	PivotSchema             string
-	PivotTable              string
+	// PivotSchema is the optional schema name of the pivot table.
+	PivotSchema string
+	// PivotTable is the pivot table name (optionally schema-qualified).
+	PivotTable string
+	// PivotForeignKeyToParent is the pivot column referencing the parent.
 	PivotForeignKeyToParent string
-	PivotForeignKeyToChild  string
-	ChildForeignKeyColumn   contract.Column[ChildModel]
-	ChildQueryFactory       func(
+	// PivotForeignKeyToChild is the pivot column referencing the child.
+	PivotForeignKeyToChild string
+	// ChildForeignKeyColumn is the child table column matched against pivot.
+	ChildForeignKeyColumn contract.Column[ChildModel]
+	// ChildQueryFactory constructs a child QueryBuilder bound to db.
+	ChildQueryFactory func(
 		db contract.DB,
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
+	// LocalKeyExtractor extracts the local key from a parent model.
 	LocalKeyExtractor func(parent *ParentModel) any
+	// ChildKeyExtractor extracts the key from a loaded child model.
 	ChildKeyExtractor func(child *ChildModel) any
-	Hydrator          func(parent *ParentModel, children []ChildModel)
-	Customizers       []func(
+	// Hydrator assigns loaded child models onto a parent model.
+	Hydrator func(parent *ParentModel, children []ChildModel)
+	// Customizers holds query builder customizers applied before loading.
+	Customizers []func(
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
 }
@@ -45,15 +59,10 @@ func (r BelongsToMany[
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator],
 ) BelongsToMany[ParentModel, ChildModel, ChildModelMutator] {
-	r.Customizers = append(
-		append(
-			[]func(
-				qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
-			) *orm.QueryBuilder[ChildModel, ChildModelMutator](nil),
-			r.Customizers...,
-		),
-		customizer,
-	)
+	if customizer == nil {
+		return r
+	}
+	r.Customizers = append(slices.Clone(r.Customizers), customizer)
 	return r
 }
 
@@ -93,17 +102,19 @@ func (r BelongsToMany[
 	ChildModel,
 	ChildModelMutator,
 ]) GetRelationQuery() contract.QueryStateProvider {
-	var qb *orm.QueryBuilder[ChildModel, ChildModelMutator]
-	if r.ChildQueryFactory != nil {
-		rawQb := r.ChildQueryFactory(nil)
-		if rawQb != nil {
-			qb = rawQb.Clone()
-		}
-	} else {
+	if r.ChildQueryFactory == nil {
+		return nil
+	}
+	rawQb := r.ChildQueryFactory(nil)
+	if rawQb == nil {
 		return nil
 	}
 
+	qb := rawQb.Clone()
 	for _, customizer := range r.Customizers {
+		if customizer == nil {
+			continue
+		}
 		qb = customizer(qb)
 	}
 	return qb
@@ -115,7 +126,7 @@ func (r BelongsToMany[
 	ChildModel,
 	ChildModelMutator,
 ]) EagerLoad(
-	ctxEagerLoad context.Context,
+	ctx context.Context,
 	db contract.DB,
 	parents []ParentModel,
 ) error {
@@ -123,30 +134,33 @@ func (r BelongsToMany[
 		return nil
 	}
 
-	if r.LocalKeyExtractor == nil {
+	switch {
+	case r.LocalKeyExtractor == nil:
 		return errors.New("relation has no local key extractor")
-	}
-	if r.ChildQueryFactory == nil {
+	case r.ChildQueryFactory == nil:
 		return errors.New("relation has no child query factory")
-	}
-	if r.ChildForeignKeyColumn == nil {
+	case r.ChildForeignKeyColumn == nil:
 		return errors.New("relation has no child foreign key column")
-	}
-	if r.ChildKeyExtractor == nil {
+	case r.ChildKeyExtractor == nil:
 		return errors.New("relation has no child key extractor")
-	}
-	if r.Hydrator == nil {
+	case r.Hydrator == nil:
 		return errors.New("relation has no hydrator")
+	case r.PivotTable == "":
+		return errors.New("relation has no pivot table defined")
+	case r.PivotForeignKeyToParent == "":
+		return errors.New("relation has no pivot parent foreign key defined")
+	case r.PivotForeignKeyToChild == "":
+		return errors.New("relation has no pivot child foreign key defined")
 	}
 
 	localKeys := make([]any, 0, len(parents))
-	mapLocalKeyToIsSeen := make(map[any]bool)
+	mapLocalKeyToIsSeen := make(map[any]bool, len(parents))
 	for i := range parents {
-		rawKey := r.LocalKeyExtractor(&parents[i])
-		key := normalizeKey(rawKey)
-		if key != nil && !mapLocalKeyToIsSeen[key] {
-			mapLocalKeyToIsSeen[key] = true
-			localKeys = append(localKeys, key)
+		rawKey := derefValue(r.LocalKeyExtractor(&parents[i]))
+		normKey := normalizeKey(rawKey)
+		if normKey != nil && !mapLocalKeyToIsSeen[normKey] {
+			mapLocalKeyToIsSeen[normKey] = true
+			localKeys = append(localKeys, rawKey)
 		}
 	}
 
@@ -157,20 +171,19 @@ func (r BelongsToMany[
 		return nil
 	}
 
-	pivotTable := r.PivotTable
-	if r.PivotSchema != "" && !strings.Contains(r.PivotTable, ".") {
-		pivotTable = fmt.Sprintf("%s.%s", r.PivotSchema, r.PivotTable)
-	}
+	pivotTable := sanitizePivotTable(r.PivotSchema, r.PivotTable)
+	parentCol := pgx.Identifier{r.PivotForeignKeyToParent}.Sanitize()
+	childCol := pgx.Identifier{r.PivotForeignKeyToChild}.Sanitize()
 
 	sqlPivot := fmt.Sprintf(
 		"SELECT %s, %s FROM %s WHERE %s = ANY($1)",
-		r.PivotForeignKeyToParent,
-		r.PivotForeignKeyToChild,
+		parentCol,
+		childCol,
 		pivotTable,
-		r.PivotForeignKeyToParent,
+		parentCol,
 	)
 
-	rows, err := db.Query(ctxEagerLoad, sqlPivot, localKeys)
+	rows, err := db.Query(ctx, sqlPivot, localKeys)
 	if err != nil {
 		return fmt.Errorf("failed querying pivot table -> %w", err)
 	}
@@ -189,13 +202,16 @@ func (r BelongsToMany[
 		}
 		pKey := normalizeKey(parentKey)
 		cKey := normalizeKey(childKey)
+		if pKey == nil || cKey == nil {
+			continue
+		}
 		mapParentKeyToChildKeys[pKey] = append(
 			mapParentKeyToChildKeys[pKey],
 			cKey,
 		)
-		if cKey != nil && !mapChildKeyToIsSeen[cKey] {
+		if !mapChildKeyToIsSeen[cKey] {
 			mapChildKeyToIsSeen[cKey] = true
-			childKeys = append(childKeys, cKey)
+			childKeys = append(childKeys, childKey)
 		}
 	}
 
@@ -211,8 +227,15 @@ func (r BelongsToMany[
 		return nil
 	}
 
-	qb := r.ChildQueryFactory(db)
+	rawQb := r.ChildQueryFactory(db)
+	if rawQb == nil {
+		return errors.New("relation child query factory returned nil")
+	}
+	qb := rawQb.Clone()
 	for _, customizer := range r.Customizers {
+		if customizer == nil {
+			continue
+		}
 		qb = customizer(qb)
 	}
 
@@ -222,14 +245,17 @@ func (r BelongsToMany[
 		Boolean: contract.BoolAnd,
 	})
 
-	children, err := qb.Get(ctxEagerLoad)
+	children, err := qb.Get(ctx)
 	if err != nil {
 		return fmt.Errorf("failed querying relation children -> %w", err)
 	}
 
-	mapChildKeyToChild := make(map[any]ChildModel)
+	mapChildKeyToChild := make(map[any]ChildModel, len(children))
 	for i := range children {
 		cKey := normalizeKey(r.ChildKeyExtractor(&children[i]))
+		if cKey == nil {
+			continue
+		}
 		mapChildKeyToChild[cKey] = children[i]
 	}
 
@@ -249,6 +275,19 @@ func (r BelongsToMany[
 	return nil
 }
 
+// sanitizePivotTable quotes a pivot table identifier with optional schema.
+func sanitizePivotTable(schema string, table string) string {
+	if strings.Contains(table, ".") {
+		return pgx.Identifier(strings.Split(table, ".")).Sanitize()
+	}
+	if schema != "" {
+		return pgx.Identifier{schema, table}.Sanitize()
+	}
+	return pgx.Identifier{table}.Sanitize()
+}
+
+// normalizeKey converts database/Go key representations into a canonical
+// comparable map key without altering case-sensitive strings.
 func normalizeKey(val any) any {
 	val = derefValue(val)
 	if val == nil {
@@ -264,9 +303,15 @@ func normalizeKey(val any) any {
 	case int8:
 		return int64(v)
 	case uint:
-		return int64(v)
+		if uint64(v) <= math.MaxInt64 {
+			return int64(v)
+		}
+		return uint64(v)
 	case uint64:
-		return int64(v)
+		if v <= math.MaxInt64 {
+			return int64(v)
+		}
+		return v
 	case uint32:
 		return int64(v)
 	case uint16:
@@ -274,32 +319,18 @@ func normalizeKey(val any) any {
 	case uint8:
 		return int64(v)
 	case [16]byte:
-		return fmt.Sprintf(
-			"%x-%x-%x-%x-%x",
-			v[0:4],
-			v[4:6],
-			v[6:8],
-			v[8:10],
-			v[10:16],
-		)
+		return uuid.UUID(v).String()
 	case uuid.UUID:
-		return strings.ToLower(v.String())
+		return v.String()
 	case pgtype.UUID:
 		if !v.Valid {
 			return nil
 		}
-		return fmt.Sprintf(
-			"%x-%x-%x-%x-%x",
-			v.Bytes[0:4],
-			v.Bytes[4:6],
-			v.Bytes[6:8],
-			v.Bytes[8:10],
-			v.Bytes[10:16],
-		)
+		return uuid.UUID(v.Bytes).String()
 	case fmt.Stringer:
-		return strings.ToLower(v.String())
+		return v.String()
 	case string:
-		return strings.ToLower(v)
+		return v
 	}
 	return val
 }

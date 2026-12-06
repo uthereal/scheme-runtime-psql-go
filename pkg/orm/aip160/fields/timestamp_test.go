@@ -5,8 +5,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockTimestampSubject struct {
@@ -31,15 +32,17 @@ func (m mockTimestampSubject) Lte(val time.Time) string {
 	return m.LteFunc(val)
 }
 
-// Test_TimestampField_Type tests the Type method of timestampField.
 func Test_TimestampField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockTimestampSubject{}
 	f := NewTimestampField[time.Time, string](subject)
 	assert.Equal(t, contract.TypeTimestamp, f.Type())
 }
 
-// Test_TimestampField_ValidateArg tests ValidateArg on timestampField.
 func Test_TimestampField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockTimestampSubject{}
 	f := NewTimestampField[time.Time, string](subject)
 
@@ -52,8 +55,9 @@ func Test_TimestampField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_TimestampField_BuildCondition tests BuildCondition on timestampField.
 func Test_TimestampField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockTimestampSubject{
 		EqFunc:  func(v time.Time) string { return "eq" },
 		NeqFunc: func(v time.Time) string { return "neq" },

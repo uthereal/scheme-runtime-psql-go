@@ -1,3 +1,5 @@
+// Package multi demonstrates generated Scheme models, schemas, queries, and
+// integration tests across multiple PostgreSQL schemas.
 package multi
 
 // Role represents a role inside the public.roles table.

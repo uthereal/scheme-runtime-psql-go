@@ -5,8 +5,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockDecimalSubject struct {
@@ -42,15 +43,17 @@ func (m mockDecimalSubject) Lte(val pgtype.Numeric) string {
 	return m.LteFunc(val)
 }
 
-// Test_DecimalField_Type tests the Type method of decimalField.
 func Test_DecimalField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDecimalSubject{}
 	f := NewDecimalField[pgtype.Numeric, string](subject)
 	assert.Equal(t, contract.TypeDecimal, f.Type())
 }
 
-// Test_DecimalField_ValidateArg tests ValidateArg on decimalField.
 func Test_DecimalField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDecimalSubject{}
 	f := NewDecimalField[pgtype.Numeric, string](subject)
 
@@ -63,8 +66,9 @@ func Test_DecimalField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_DecimalField_BuildCondition tests BuildCondition on decimalField.
 func Test_DecimalField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDecimalSubject{
 		EqFunc:  func(v pgtype.Numeric) string { return "eq" },
 		NeqFunc: func(v pgtype.Numeric) string { return "neq" },

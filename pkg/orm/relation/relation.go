@@ -7,8 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -28,15 +32,22 @@ type Relation[
 	ChildModel any,
 	ChildModelMutator contract.Mutator,
 ] struct {
-	QueryBuilder      *orm.QueryBuilder[ChildModel, ChildModelMutator]
+	// QueryBuilder is an optional preconfigured child query builder.
+	QueryBuilder *orm.QueryBuilder[ChildModel, ChildModelMutator]
+	// ForeignKeyColumns lists the child table's foreign key columns.
 	ForeignKeyColumns []contract.Column[ChildModel]
+	// ChildQueryFactory constructs a child QueryBuilder bound to db.
 	ChildQueryFactory func(
 		db contract.DB,
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
-	LocalKeyExtractor   func(parent *ParentModel) any
+	// LocalKeyExtractor extracts the local key from a parent model.
+	LocalKeyExtractor func(parent *ParentModel) any
+	// ForeignKeyExtractor extracts the foreign key from a child model.
 	ForeignKeyExtractor func(child *ChildModel) any
-	Hydrator            func(parent *ParentModel, children []ChildModel)
-	Customizers         []func(
+	// Hydrator assigns loaded child models onto a parent model.
+	Hydrator func(parent *ParentModel, children []ChildModel)
+	// Customizers holds query builder customizers applied before loading.
+	Customizers []func(
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
 }
@@ -105,7 +116,7 @@ func (n nestedQueryState) GetOffset() (uint64, bool) {
 func (n nestedQueryState) GetColumnCastAndTypedSlice(
 	_ string,
 	slice []any,
-) (string, any, bool) {
+) (cast string, typed any, isArray bool) {
 	return "", slice, false
 }
 
@@ -124,16 +135,45 @@ func (r Relation[
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator],
 ) Relation[ParentModel, ChildModel, ChildModelMutator] {
-	r.Customizers = append(
-		append(
-			[]func(
-				qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
-			) *orm.QueryBuilder[ChildModel, ChildModelMutator](nil),
-			r.Customizers...,
-		),
-		customizer,
-	)
+	if customizer == nil {
+		return r
+	}
+	r.Customizers = append(slices.Clone(r.Customizers), customizer)
 	return r
+}
+
+// resolveQuery builds a cloned child QueryBuilder and applies customizers.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) resolveQuery(
+	db contract.DB,
+) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
+	var qb *orm.QueryBuilder[ChildModel, ChildModelMutator]
+	switch {
+	case r.ChildQueryFactory != nil:
+		rawQb := r.ChildQueryFactory(db)
+		if rawQb == nil {
+			return nil
+		}
+		qb = rawQb.Clone()
+	case r.QueryBuilder != nil:
+		qb = r.QueryBuilder.Clone()
+		if db != nil {
+			qb.SetDB(db)
+		}
+	default:
+		return nil
+	}
+
+	for _, customizer := range r.Customizers {
+		if customizer == nil {
+			continue
+		}
+		qb = customizer(qb)
+	}
+	return qb
 }
 
 // GetRelationQuery returns the underlying child sub-query state provider.
@@ -142,17 +182,9 @@ func (r Relation[
 	ChildModel,
 	ChildModelMutator,
 ]) GetRelationQuery() contract.QueryStateProvider {
-	var qb *orm.QueryBuilder[ChildModel, ChildModelMutator]
-	if r.ChildQueryFactory != nil {
-		qb = r.ChildQueryFactory(nil)
-	} else if r.QueryBuilder != nil {
-		qb = r.QueryBuilder.Clone()
-	} else {
+	qb := r.resolveQuery(nil)
+	if qb == nil {
 		return nil
-	}
-
-	for _, customizer := range r.Customizers {
-		qb = customizer(qb)
 	}
 	return qb
 }
@@ -163,62 +195,80 @@ func (r Relation[
 	ChildModel,
 	ChildModelMutator,
 ]) EagerLoad(
-	ctxEagerLoad context.Context,
+	ctx context.Context,
 	db contract.DB,
 	parents []ParentModel,
 ) error {
 	if len(parents) == 0 {
 		return nil
 	}
-
-	localKeys := make([]any, len(parents))
-	for i := range parents {
-		localKeys[i] = r.LocalKeyExtractor(&parents[i])
+	switch {
+	case r.LocalKeyExtractor == nil:
+		return errors.New("relation has no local key extractor")
+	case r.ForeignKeyExtractor == nil:
+		return errors.New("relation has no foreign key extractor")
+	case r.Hydrator == nil:
+		return errors.New("relation has no hydrator")
+	case len(r.ForeignKeyColumns) == 0:
+		return errors.New("relation has no foreign key columns defined")
 	}
 
-	var qb *orm.QueryBuilder[ChildModel, ChildModelMutator]
-	if r.ChildQueryFactory != nil {
-		qb = r.ChildQueryFactory(db)
-	} else if r.QueryBuilder != nil {
-		qb = r.QueryBuilder.Clone()
-		qb.SetDB(db)
-	} else {
+	qb := r.resolveQuery(db)
+	if qb == nil {
 		return errors.New("relation has no query builder or factory")
 	}
 
-	for _, customizer := range r.Customizers {
-		qb = customizer(qb)
+	localKeys := make([]any, 0, len(parents))
+	mapKeyToSeen := make(map[any]bool, len(parents))
+	for i := range parents {
+		rawKey := r.LocalKeyExtractor(&parents[i])
+		compKey := toComparableKey(rawKey)
+		if compKey == nil || mapKeyToSeen[compKey] {
+			continue
+		}
+		mapKeyToSeen[compKey] = true
+		localKeys = append(localKeys, rawKey)
 	}
 
-	switch len(r.ForeignKeyColumns) {
-	case 0:
-		return errors.New("relation has no foreign key columns defined")
-	case 1:
+	if len(localKeys) == 0 {
+		for i := range parents {
+			r.Hydrator(&parents[i], nil)
+		}
+		return nil
+	}
+
+	if len(r.ForeignKeyColumns) == 1 {
 		qb.Where(where.InWhere{
 			Column:  r.ForeignKeyColumns[0].ColumnName(),
 			Values:  localKeys,
 			Boolean: contract.BoolAnd,
 		})
-	default:
-		var compositeWheres []contract.Where
+	} else {
+		compositeWheres := make([]contract.Where, 0, len(localKeys))
 		for _, key := range localKeys {
 			parts, ok := key.([]any)
-			if !ok {
+			if !ok || len(parts) != len(r.ForeignKeyColumns) {
 				continue
 			}
-			var andWheres []contract.Where
+			andWheres := make([]contract.Where, len(r.ForeignKeyColumns))
 			for idx, col := range r.ForeignKeyColumns {
-				andWheres = append(andWheres, where.BasicWhere{
+				andWheres[idx] = where.BasicWhere{
 					Column:   col.ColumnName(),
 					Operator: contract.OpEqual,
 					Value:    parts[idx],
 					Boolean:  contract.BoolAnd,
-				})
+				}
 			}
 			compositeWheres = append(compositeWheres, where.NestedWhere{
 				Query:   nestedQueryState{wheres: andWheres},
 				Boolean: contract.BoolOr,
 			})
+		}
+		if len(compositeWheres) == 0 {
+			for i := range parents {
+				r.Hydrator(&parents[i], nil)
+			}
+			return nil
 		}
 		qb.Where(where.NestedWhere{
 			Query:   nestedQueryState{wheres: compositeWheres},
@@ -226,14 +276,17 @@ func (r Relation[
 		})
 	}
 
-	children, err := qb.Get(ctxEagerLoad)
+	children, err := qb.Get(ctx)
 	if err != nil {
 		return fmt.Errorf("failed executing relation query -> %w", err)
 	}
 
-	mapParentKeyToChildren := make(map[any][]ChildModel)
+	mapParentKeyToChildren := make(map[any][]ChildModel, len(children))
 	for i := range children {
 		key := toComparableKey(r.ForeignKeyExtractor(&children[i]))
+		if key == nil {
+			continue
+		}
 		mapParentKeyToChildren[key] = append(
 			mapParentKeyToChildren[key],
 			children[i],
@@ -242,24 +295,36 @@ func (r Relation[
 
 	for i := range parents {
 		key := toComparableKey(r.LocalKeyExtractor(&parents[i]))
+		if key == nil {
+			r.Hydrator(&parents[i], nil)
+			continue
+		}
 		r.Hydrator(&parents[i], mapParentKeyToChildren[key])
 	}
 
 	return nil
 }
 
+// toComparableKey converts a scalar or composite key into a comparable map
+// key, returning nil for nil or typed-nil values.
 func toComparableKey(val any) any {
 	slice, ok := val.([]any)
 	if ok {
 		derefed := make([]any, len(slice))
 		for i, item := range slice {
-			derefed[i] = derefValue(item)
+			d := derefValue(item)
+			if d == nil {
+				return nil
+			}
+			derefed[i] = d
 		}
-		return fmt.Sprintf("%v", derefed)
+		return fmt.Sprintf("%#v", derefed)
 	}
 	return derefValue(val)
 }
 
+// derefValue unwraps pointer values to their underlying comparable value,
+// returning nil for nil or typed-nil pointers.
 func derefValue(val any) any {
 	if val == nil {
 		return nil
@@ -286,6 +351,31 @@ func derefValue(val any) any {
 		}
 		return *p
 	case *int8:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case *uint:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case *uint64:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case *uint32:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case *uint16:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case *uint8:
 		if p == nil {
 			return nil
 		}
@@ -320,27 +410,22 @@ func derefValue(val any) any {
 			return nil
 		}
 		return *p
-	case *uint64:
-		if p == nil {
-			return nil
-		}
-		return *p
-	case *uint32:
-		if p == nil {
-			return nil
-		}
-		return *p
-	case *uint16:
-		if p == nil {
-			return nil
-		}
-		return *p
-	case *uint8:
-		if p == nil {
-			return nil
-		}
-		return *p
 	case *uuid.UUID:
+		if p == nil {
+			return nil
+		}
+		return *p
+	case pgtype.UUID:
+		if !p.Valid {
+			return nil
+		}
+		return p
+	case *pgtype.UUID:
+		if p == nil || !p.Valid {
+			return nil
+		}
+		return *p
+	case *time.Time:
 		if p == nil {
 			return nil
 		}

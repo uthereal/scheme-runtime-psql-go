@@ -1,22 +1,24 @@
+// Package testutil provides ephemeral PostgreSQL testcontainer helpers with
+// fast template-database cloning for isolated integration tests.
 package testutil
 
 import (
 	"context"
 	"crypto/md5"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
@@ -24,8 +26,9 @@ import (
 type PostgresContainer struct {
 	*tcpostgres.PostgresContainer
 
-	mu             sync.RWMutex
-	dbNameTemplate *string
+	mu             sync.Mutex
+	dbNameTemplate string
+	dbSeq          atomic.Uint64
 }
 
 // postgresImage defines the Docker image for PostgreSQL.
@@ -60,10 +63,13 @@ func StartPostgresContainer(ctx context.Context) (*PostgresContainer, error) {
 
 // StopPostgresContainer stops a PostgreSQL container.
 func StopPostgresContainer(
-	ctxStop context.Context,
+	ctx context.Context,
 	pgContainer *PostgresContainer,
 ) error {
-	return pgContainer.Terminate(ctxStop)
+	if pgContainer == nil {
+		return nil
+	}
+	return pgContainer.Terminate(ctx)
 }
 
 // SetupTemplateDB creates a template database with the initial schema DDL.
@@ -72,36 +78,29 @@ func (c *PostgresContainer) SetupTemplateDB(
 	dbNameTemplate string,
 	schemaDDL string,
 ) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	ctxAdmin, cancelAdmin := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelAdmin()
 
-	rawAdminConn, err := c.ConnectionString(ctxAdmin, "sslmode=disable")
+	adminURL, err := c.baseURL(ctxAdmin)
 	if err != nil {
-		return fmt.Errorf(
-			"failed to get base admin connection string -> %w",
-			err,
-		)
+		return err
 	}
 
-	adminURL, err := url.Parse(rawAdminConn)
+	adminConnStr := withDBPath(adminURL, "postgres")
+	adminConn, err := pgx.Connect(ctxAdmin, adminConnStr)
 	if err != nil {
-		return fmt.Errorf("failed to parse connection string -> %w", err)
+		return fmt.Errorf("failed to connect to admin database -> %w", err)
 	}
-
-	adminURL.Path = "/postgres"
-	adminConn := adminURL.String()
-
-	adminDB, err := sql.Open("pgx", adminConn)
-	if err != nil {
-		return fmt.Errorf("failed to open admin database -> %w", err)
-	}
-	defer func(adminDB *sql.DB) {
-		_ = adminDB.Close()
-	}(adminDB)
+	defer func() {
+		_ = adminConn.Close(context.WithoutCancel(ctxAdmin))
+	}()
 
 	safeTemplateDBName := pgx.Identifier{dbNameTemplate}.Sanitize()
 	createQ := fmt.Sprintf("CREATE DATABASE %s", safeTemplateDBName)
-	_, err = adminDB.ExecContext(ctxAdmin, createQ)
+	_, err = adminConn.Exec(ctxAdmin, createQ)
 	if err != nil {
 		return fmt.Errorf(
 			"failed to create template db %s -> %w",
@@ -113,38 +112,25 @@ func (c *PostgresContainer) SetupTemplateDB(
 	ctxTarget, cancelTarget := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelTarget()
 
-	targetURL, err := url.Parse(rawAdminConn)
+	targetConnStr := withDBPath(adminURL, dbNameTemplate)
+	targetConn, err := pgx.Connect(ctxTarget, targetConnStr)
 	if err != nil {
-		return fmt.Errorf(
-			"failed to parse connection string -> %w",
-			err,
-		)
+		dropDatabase(ctx, adminConnStr, dbNameTemplate)
+		return fmt.Errorf("failed to connect to template database -> %w", err)
 	}
 
-	targetURL.Path = "/" + dbNameTemplate
-	targetConn := targetURL.String()
-
-	targetDB, err := sql.Open("pgx", targetConn)
+	_, err = targetConn.Exec(ctxTarget, schemaDDL)
 	if err != nil {
-		return fmt.Errorf(
-			"failed to open template database -> %w",
-			err,
-		)
-	}
-	defer func(targetDB *sql.DB) {
-		_ = targetDB.Close()
-	}(targetDB)
-
-	_, err = targetDB.ExecContext(ctxTarget, schemaDDL)
-	if err != nil {
+		_ = targetConn.Close(context.WithoutCancel(ctxTarget))
+		dropDatabase(ctx, adminConnStr, dbNameTemplate)
 		return fmt.Errorf(
 			"failed to initialize template database schema -> %w",
 			err,
 		)
 	}
-
-	err = targetDB.Close()
+	err = targetConn.Close(context.WithoutCancel(ctxTarget))
 	if err != nil {
+		dropDatabase(ctx, adminConnStr, dbNameTemplate)
 		return fmt.Errorf(
 			"failed to close template database connection -> %w",
 			err,
@@ -158,8 +144,9 @@ func (c *PostgresContainer) SetupTemplateDB(
 		"ALTER DATABASE %s IS_TEMPLATE = true",
 		safeTemplateDBName,
 	)
-	_, err = adminDB.ExecContext(ctxTemplate, alterQ)
+	_, err = adminConn.Exec(ctxTemplate, alterQ)
 	if err != nil {
+		dropDatabase(ctx, adminConnStr, dbNameTemplate)
 		return fmt.Errorf(
 			"failed to set template db %s to template -> %w",
 			dbNameTemplate,
@@ -167,10 +154,7 @@ func (c *PostgresContainer) SetupTemplateDB(
 		)
 	}
 
-	c.mu.Lock()
-	c.dbNameTemplate = &dbNameTemplate
-	c.mu.Unlock()
-
+	c.dbNameTemplate = dbNameTemplate
 	return nil
 }
 
@@ -179,62 +163,52 @@ func (c *PostgresContainer) SetupTemplateDB(
 func (c *PostgresContainer) CreateDB(
 	ctx context.Context,
 	t *testing.T,
-) (contract.DB, func(), error) {
+) (db contract.DB, cleanup func(), err error) {
 	t.Helper()
 
-	c.mu.RLock()
+	c.mu.Lock()
 	templateName := c.dbNameTemplate
-	c.mu.RUnlock()
-
-	if templateName == nil {
-		return nil,
-			nil,
-			errors.New(
-				"template database not initialized -> call SetupTemplateDB first",
-			)
+	if templateName == "" {
+		c.mu.Unlock()
+		return nil, nil, errors.New(
+			"template database not initialized -> call SetupTemplateDB first",
+		)
 	}
 
+	seq := c.dbSeq.Add(1)
 	hash := md5.Sum([]byte(t.Name()))
-	dbName := fmt.Sprintf("test_db_%s", hex.EncodeToString(hash[:]))
+	dbName := fmt.Sprintf(
+		"test_db_%s_%d",
+		hex.EncodeToString(hash[:8]),
+		seq,
+	)
 
 	ctxAdmin, cancelAdmin := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelAdmin()
 
-	rawAdminConn, err := c.ConnectionString(ctxAdmin, "sslmode=disable")
+	adminURL, err := c.baseURL(ctxAdmin)
 	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"failed to get base admin connection string -> %w",
-			err,
-		)
+		c.mu.Unlock()
+		return nil, nil, err
 	}
 
-	adminURL, err := url.Parse(rawAdminConn)
+	adminConnStr := withDBPath(adminURL, "postgres")
+	adminConn, err := pgx.Connect(ctxAdmin, adminConnStr)
 	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"failed to parse connection string -> %w",
-			err,
-		)
+		c.mu.Unlock()
+		return nil, nil, fmt.Errorf("failed to connect to admin db -> %w", err)
 	}
-
-	adminURL.Path = "/postgres"
-	adminConn := adminURL.String()
-
-	adminDB, err := sql.Open("pgx", adminConn)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to open admin db -> %w", err)
-	}
-	defer func(adminDB *sql.DB) {
-		_ = adminDB.Close()
-	}(adminDB)
 
 	safeDBName := pgx.Identifier{dbName}.Sanitize()
-	safeTemplateName := pgx.Identifier{*templateName}.Sanitize()
+	safeTemplateName := pgx.Identifier{templateName}.Sanitize()
 	cmd := fmt.Sprintf(
 		"CREATE DATABASE %s WITH TEMPLATE %s",
 		safeDBName,
 		safeTemplateName,
 	)
-	_, err = adminDB.ExecContext(ctxAdmin, cmd)
+	_, err = adminConn.Exec(ctxAdmin, cmd)
+	_ = adminConn.Close(context.WithoutCancel(ctxAdmin))
+	c.mu.Unlock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to clone template -> %w", err)
 	}
@@ -242,52 +216,70 @@ func (c *PostgresContainer) CreateDB(
 	ctxTarget, cancelTarget := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelTarget()
 
-	rawConn, err := c.ConnectionString(ctxTarget, "sslmode=disable")
+	targetConnStr := withDBPath(adminURL, dbName)
+	conn, err := pgx.Connect(ctxTarget, targetConnStr)
 	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"failed to get base conn string -> %w",
-			err,
-		)
-	}
-
-	u, err := url.Parse(rawConn)
-	if err != nil {
-		return nil, nil, fmt.Errorf(
-			"failed to parse conn string URL -> %w",
-			err,
-		)
-	}
-
-	u.Path = "/" + dbName
-	newConnStr := u.String()
-
-	conn, err := pgx.Connect(ctxTarget, newConnStr)
-	if err != nil {
+		dropDatabase(ctx, adminConnStr, dbName)
 		return nil, nil, fmt.Errorf("failed to connect to cloned db -> %w", err)
 	}
 
-	cleanup := func() {
-		_ = conn.Close(context.Background())
-
+	cleanup = func() {
 		ctxCleanup, cancelCleanup := context.WithTimeout(
-			context.Background(),
+			context.WithoutCancel(ctx),
 			10*time.Second,
 		)
 		defer cancelCleanup()
 
-		cleanupDB, err := sql.Open("pgx", adminConn)
-		if err == nil {
-			defer func(cleanupDB *sql.DB) {
-				_ = cleanupDB.Close()
-			}(cleanupDB)
-			safeDropDBName := pgx.Identifier{dbName}.Sanitize()
-			drop := fmt.Sprintf(
-				"DROP DATABASE IF EXISTS %s WITH (FORCE)",
-				safeDropDBName,
-			)
-			_, _ = cleanupDB.ExecContext(ctxCleanup, drop)
-		}
+		_ = conn.Close(ctxCleanup)
+		dropDatabase(ctxCleanup, adminConnStr, dbName)
 	}
 
 	return conn, cleanup, nil
+}
+
+// baseURL returns the parsed connection URL for the container.
+func (c *PostgresContainer) baseURL(ctx context.Context) (*url.URL, error) {
+	rawConn, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		return nil, fmt.Errorf(
+			"failed to get base admin connection string -> %w",
+			err,
+		)
+	}
+
+	parsed, err := url.Parse(rawConn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse connection string -> %w", err)
+	}
+	return parsed, nil
+}
+
+// withDBPath returns a copy of base with its path set to /<dbName>.
+func withDBPath(base *url.URL, dbName string) string {
+	cloned := *base
+	cloned.Path = "/" + dbName
+	return cloned.String()
+}
+
+// dropDatabase forcefully drops dbName using a fresh admin connection.
+func dropDatabase(ctx context.Context, adminConnStr string, dbName string) {
+	ctxDrop, cancelDrop := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		10*time.Second,
+	)
+	defer cancelDrop()
+
+	conn, err := pgx.Connect(ctxDrop, adminConnStr)
+	if err != nil {
+		return
+	}
+	defer func() {
+		_ = conn.Close(ctxDrop)
+	}()
+
+	drop := fmt.Sprintf(
+		"DROP DATABASE IF EXISTS %s WITH (FORCE)",
+		pgx.Identifier{dbName}.Sanitize(),
+	)
+	_, _ = conn.Exec(ctxDrop, drop)
 }

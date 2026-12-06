@@ -4,8 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockFloatSubject struct {
@@ -24,15 +25,17 @@ func (m mockFloatSubject) Gte(val float64) string { return m.GteFunc(val) }
 func (m mockFloatSubject) Lt(val float64) string  { return m.LtFunc(val) }
 func (m mockFloatSubject) Lte(val float64) string { return m.LteFunc(val) }
 
-// Test_FloatField_Type tests the Type method of floatField.
 func Test_FloatField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockFloatSubject{}
 	f := NewFloatField[float64, string](subject)
 	assert.Equal(t, contract.TypeFloat, f.Type())
 }
 
-// Test_FloatField_ValidateArg tests ValidateArg on floatField.
 func Test_FloatField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockFloatSubject{}
 	f := NewFloatField[float64, string](subject)
 
@@ -45,8 +48,9 @@ func Test_FloatField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_FloatField_BuildCondition tests BuildCondition on floatField.
 func Test_FloatField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockFloatSubject{
 		EqFunc:  func(v float64) string { return "eq" },
 		NeqFunc: func(v float64) string { return "neq" },

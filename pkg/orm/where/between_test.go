@@ -4,45 +4,70 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_BetweenWhere_GetColumn tests the GetColumn method of BetweenWhere.
-func Test_BetweenWhere_GetColumn(t *testing.T) {
-	w := BetweenWhere{
-		Column: "age",
+func Test_BetweenWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    BetweenWhere
+	}{
+		{
+			name: "between inclusive",
+			w: BetweenWhere{
+				Column:  "age",
+				Min:     18,
+				Max:     65,
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
+		{
+			name: "not between with nil bounds",
+			w: BetweenWhere{
+				Column:  "score",
+				Min:     nil,
+				Max:     nil,
+				Not:     true,
+				Boolean: contract.BoolOr,
+			},
+		},
 	}
-	assert.Equal(t, "age", w.GetColumn())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.Column, tt.w.GetColumn())
+			assert.Equal(t, tt.w.Min, tt.w.GetMin())
+			assert.Equal(t, tt.w.Max, tt.w.GetMax())
+			assert.Equal(t, tt.w.Not, tt.w.IsNot())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_BetweenWhere_GetMin tests the GetMin method of BetweenWhere.
-func Test_BetweenWhere_GetMin(t *testing.T) {
-	w := BetweenWhere{
-		Min: 18,
-	}
-	assert.Equal(t, 18, w.GetMin())
-}
+func Test_BetweenWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_BetweenWhere_GetMax tests the GetMax method of BetweenWhere.
-func Test_BetweenWhere_GetMax(t *testing.T) {
-	w := BetweenWhere{
-		Max: 65,
-	}
-	assert.Equal(t, 65, w.GetMax())
-}
-
-// Test_BetweenWhere_IsNot tests the IsNot method of BetweenWhere.
-func Test_BetweenWhere_IsNot(t *testing.T) {
-	w := BetweenWhere{
-		Not: true,
-	}
-	assert.True(t, w.IsNot())
-}
-
-// Test_BetweenWhere_GetBoolean tests the GetBoolean method of BetweenWhere.
-func Test_BetweenWhere_GetBoolean(t *testing.T) {
-	w := BetweenWhere{
+	orig := BetweenWhere{
+		Column:  "age",
+		Min:     18,
+		Max:     65,
+		Not:     true,
 		Boolean: contract.BoolAnd,
 	}
-	assert.Equal(t, contract.BoolAnd, w.GetBoolean())
+
+	updated, ok := orig.WithBoolean(contract.BoolOr).(BetweenWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, orig.Column, updated.GetColumn())
+	assert.Equal(t, orig.Min, updated.GetMin())
+	assert.Equal(t, orig.Max, updated.GetMax())
+	assert.Equal(t, orig.Not, updated.IsNot())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
 }

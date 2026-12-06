@@ -4,35 +4,26 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
-// Test_HasMany_Where tests the Where method of the HasMany struct.
-func Test_HasMany_Where(t *testing.T) {
-	type parent struct{}
-	type child struct{}
-	type mutator struct{}
+func Test_HasMany_WhereAndConstrain(t *testing.T) {
+	t.Parallel()
 
-	qb := orm.NewQueryBuilder[child, mutator](
-		nil,
-		nil,
-		contract.TableMetadata[child]{},
-		nil,
-		nil,
-	)
-
-	rel := HasMany[parent, child, mutator]{
-		QueryBuilder: qb,
+	r := HasMany[relParent, relChild, relMutator]{
+		Relation: Relation[relParent, relChild, relMutator]{
+			ChildQueryFactory: newChildQB,
+		},
 	}
+	dummyFilter := where.BasicWhere{Column: "dummy"}
+	filtered := r.Where(dummyFilter).Constrain(func(
+		qb *orm.QueryBuilder[relChild, relMutator],
+	) *orm.QueryBuilder[relChild, relMutator] {
+		return qb.Limit(5)
+	})
 
-	var dummyFilter contract.Where
-	dummyFilter = where.BasicWhere{Column: "dummy"}
-	clonedRel := rel.Where(dummyFilter)
-
-	assert.NotNil(t, clonedRel.GetRelationQuery())
-	wheres := clonedRel.GetRelationQuery().GetWheres()
-	assert.Len(t, wheres, 1)
-	assert.Equal(t, dummyFilter, wheres[0])
+	assert.Empty(t, r.Customizers)
+	assert.Len(t, filtered.Customizers, 2)
 }

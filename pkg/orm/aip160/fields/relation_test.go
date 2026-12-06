@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/stretchr/testify/require"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type dummyField struct {
@@ -31,40 +33,52 @@ func (d *dummyField) BuildCondition(
 	return d.buildCond, d.buildError
 }
 
-// Test_RelatedField_Type tests the Type method of relatedField.
 func Test_RelatedField_Type(t *testing.T) {
+	t.Parallel()
+
 	base := &dummyField{typeVal: contract.TypeString}
 	f := NewRelatedField[string](base, nil)
 	assert.Equal(t, contract.TypeString, f.Type())
 }
 
-// Test_RelatedField_ValidateArg tests ValidateArg of relatedField.
 func Test_RelatedField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	base := &dummyField{validate: nil}
 	f := NewRelatedField[string](base, nil)
 	assert.NoError(t, f.ValidateArg(&aip160.Arg{}))
+
+	errInvalid := errors.New("invalid arg")
+	errField := NewRelatedField[string](&dummyField{validate: errInvalid}, nil)
+	assert.ErrorIs(t, errField.ValidateArg(&aip160.Arg{}), errInvalid)
 }
 
-// Test_RelatedField_BuildCondition tests BuildCondition of relatedField.
 func Test_RelatedField_BuildCondition(t *testing.T) {
-	base := &dummyField{
-		buildCond: "child",
-	}
+	t.Parallel()
+
+	base := &dummyField{buildCond: "child"}
 	mapper := func(child string) (string, error) {
 		return "mapped:" + child, nil
 	}
 	f := NewRelatedField[string](base, mapper)
 
 	cond, err := f.BuildCondition(contract.OpEq, &aip160.Arg{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, "mapped:child", cond)
 
-	// Test error case from base field
 	errBase := errors.New("base error")
-	errBaseField := &dummyField{
-		buildError: errBase,
-	}
-	fErr := NewRelatedField[string](errBaseField, mapper)
-	_, err = fErr.BuildCondition(contract.OpEq, &aip160.Arg{})
-	assert.Error(t, err)
+	failingBase := NewRelatedField[string](
+		&dummyField{buildError: errBase},
+		mapper,
+	)
+	_, err = failingBase.BuildCondition(contract.OpEq, &aip160.Arg{})
+	assert.ErrorIs(t, err, errBase)
+
+	errMap := errors.New("map error")
+	failingMapper := NewRelatedField[string](
+		base,
+		func(_ string) (string, error) { return "", errMap },
+	)
+	_, err = failingMapper.BuildCondition(contract.OpEq, &aip160.Arg{})
+	assert.ErrorIs(t, err, errMap)
 }

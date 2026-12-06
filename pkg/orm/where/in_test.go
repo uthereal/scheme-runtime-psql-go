@@ -4,38 +4,79 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_InWhere_GetColumn tests GetColumn of InWhere.
-func Test_InWhere_GetColumn(t *testing.T) {
-	w := InWhere{
-		Column: "id",
+func Test_InWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    InWhere
+	}{
+		{
+			name: "in with values",
+			w: InWhere{
+				Column:  "id",
+				Values:  []any{1, 2, 3},
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
+		{
+			name: "not in with nil values",
+			w: InWhere{
+				Column:  "status",
+				Values:  nil,
+				Not:     true,
+				Boolean: contract.BoolOr,
+			},
+		},
+		{
+			name: "in with empty values",
+			w: InWhere{
+				Column:  "role",
+				Values:  []any{},
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
 	}
-	assert.Equal(t, "id", w.GetColumn())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.Column, tt.w.GetColumn())
+			assert.Equal(t, tt.w.Values, tt.w.GetValues())
+			assert.Equal(t, tt.w.Not, tt.w.IsNot())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_InWhere_GetValues tests GetValues of InWhere.
-func Test_InWhere_GetValues(t *testing.T) {
-	vals := []any{1, 2, 3}
-	w := InWhere{
-		Values: vals,
-	}
-	assert.Equal(t, vals, w.GetValues())
-}
+func Test_InWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_InWhere_IsNot tests IsNot of InWhere.
-func Test_InWhere_IsNot(t *testing.T) {
-	w := InWhere{
-		Not: true,
-	}
-	assert.True(t, w.IsNot())
-}
-
-// Test_InWhere_GetBoolean tests GetBoolean of InWhere.
-func Test_InWhere_GetBoolean(t *testing.T) {
-	w := InWhere{
+	orig := InWhere{
+		Column:  "id",
+		Values:  []any{1, 2},
+		Not:     true,
 		Boolean: contract.BoolAnd,
 	}
-	assert.Equal(t, contract.BoolAnd, w.GetBoolean())
+
+	updated, ok := orig.WithBoolean(contract.BoolOr).(InWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, orig.Column, updated.GetColumn())
+	assert.Equal(t, orig.Values, updated.GetValues())
+	assert.True(t, updated.IsNot())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
+
+	gotVals := updated.GetValues()
+	gotVals[0] = 99
+	assert.Equal(t, []any{1, 2}, orig.GetValues())
+	assert.Equal(t, []any{1, 2}, updated.GetValues())
 }

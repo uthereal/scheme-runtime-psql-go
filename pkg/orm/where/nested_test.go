@@ -4,30 +4,61 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_NestedWhere_GetQuery tests GetQuery of NestedWhere.
-func Test_NestedWhere_GetQuery(t *testing.T) {
-	q := mockQueryStateProvider{}
-	w := NestedWhere{
-		Query: q,
+func Test_NestedWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    NestedWhere
+	}{
+		{
+			name: "nested group",
+			w: NestedWhere{
+				Query:   mockQueryStateProvider{id: "n1"},
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
+		{
+			name: "negated nested with nil query",
+			w: NestedWhere{
+				Query:   nil,
+				Not:     true,
+				Boolean: contract.BoolOr,
+			},
+		},
 	}
-	assert.Equal(t, q, w.GetQuery())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.Query, tt.w.GetQuery())
+			assert.Equal(t, tt.w.Not, tt.w.IsNegated())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_NestedWhere_IsNegated tests IsNegated of NestedWhere.
-func Test_NestedWhere_IsNegated(t *testing.T) {
-	w := NestedWhere{
-		Not: true,
-	}
-	assert.True(t, w.IsNegated())
-}
+func Test_NestedWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_NestedWhere_GetBoolean tests GetBoolean of NestedWhere.
-func Test_NestedWhere_GetBoolean(t *testing.T) {
-	w := NestedWhere{
+	q := mockQueryStateProvider{id: "n1"}
+	orig := NestedWhere{
+		Query:   q,
+		Not:     true,
 		Boolean: contract.BoolAnd,
 	}
-	assert.Equal(t, contract.BoolAnd, w.GetBoolean())
+
+	updated, ok := orig.WithBoolean(contract.BoolOr).(NestedWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, q, updated.GetQuery())
+	assert.True(t, updated.IsNegated())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
 }

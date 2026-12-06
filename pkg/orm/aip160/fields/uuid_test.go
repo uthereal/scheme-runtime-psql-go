@@ -5,9 +5,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"go.chromium.org/luci/common/data/aip160"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
-	"go.chromium.org/luci/common/data/aip160"
 )
 
 type mockUUIDSubject struct {
@@ -18,15 +19,17 @@ type mockUUIDSubject struct {
 func (m mockUUIDSubject) Eq(val uuid.UUID) string  { return m.EqFunc(val) }
 func (m mockUUIDSubject) Neq(val uuid.UUID) string { return m.NeqFunc(val) }
 
-// Test_UUIDField_Type tests the Type method of uuidField.
 func Test_UUIDField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockUUIDSubject{}
 	f := NewUUIDField[uuid.UUID, string](subject)
 	assert.Equal(t, contract.TypeUUID, f.Type())
 }
 
-// Test_UUIDField_ValidateArg tests ValidateArg on uuidField.
 func Test_UUIDField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockUUIDSubject{}
 	f := NewUUIDField[uuid.UUID, string](subject)
 
@@ -45,8 +48,9 @@ func Test_UUIDField_ValidateArg(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Test_UUIDField_BuildCondition tests BuildCondition on uuidField.
 func Test_UUIDField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockUUIDSubject{
 		EqFunc:  func(v uuid.UUID) string { return "eq" },
 		NeqFunc: func(v uuid.UUID) string { return "neq" },
@@ -85,9 +89,9 @@ func Test_UUIDField_BuildCondition(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Test_UUIDField_WithUUIDColumn verifies that column.UUIDColumn satisfies
-// contract.Aip160UUIDSubject.
 func Test_UUIDField_WithUUIDColumn(t *testing.T) {
+	t.Parallel()
+
 	col := column.UUIDColumn[any]{
 		Column: column.Column[any, uuid.UUID]{Name: "id"},
 	}

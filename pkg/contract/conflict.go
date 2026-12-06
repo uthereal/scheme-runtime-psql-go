@@ -2,9 +2,14 @@ package contract
 
 // OnConflictClause represents the compiled metadata for conflict resolution.
 type OnConflictClause struct {
-	Action          OnConflictAction
+	// Action is the conflict resolution behavior (DO NOTHING or DO UPDATE).
+	Action OnConflictAction
+
+	// ConflictColumns lists the column names forming the conflict target.
 	ConflictColumns []string
-	UpdateColumns   []string
+
+	// UpdateColumns lists the column names updated on conflict.
+	UpdateColumns []string
 }
 
 // OnConflictAction represents the resolution action when an insert conflicts.

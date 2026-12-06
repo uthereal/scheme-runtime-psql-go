@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
 )
@@ -15,8 +16,8 @@ import (
 type mockDb struct {
 	// execResult is the result returned by Exec.
 	execResult pgconn.CommandTag
-	// execErr is the error returned by Exec.
-	execErr error
+	// errExec is the error returned by Exec.
+	errExec error
 	// queryRows is the mock rows returned by Query.
 	queryRows *mockRows
 	// queryQueue serves sequential mockRows across multi-page Query calls.
@@ -25,8 +26,8 @@ type mockDb struct {
 	recordedSQL []string
 	// recordedArgs captures bound arguments for each Query call.
 	recordedArgs [][]any
-	// queryErr is the error returned by Query.
-	queryErr error
+	// errQuery is the error returned by Query.
+	errQuery error
 	// queryRowValue is the mock row returned by QueryRow.
 	queryRowValue *mockRow
 	// err is the error returned by Begin.
@@ -62,8 +63,15 @@ type mockRows struct {
 	cursor int
 	// closed indicates if the rows were closed.
 	closed bool
-	// rowsErr is the error returned by Err.
-	rowsErr error
+	// errRows is the error returned by Err.
+	errRows error
+}
+
+// mockRelation is a stub contract.Relation for testing Get eager loading.
+type mockRelation struct {
+	called  bool
+	parents []testModel
+	err     error
 }
 
 // testModel is a simple model structure for testing ORM capabilities.
@@ -119,19 +127,23 @@ func (m *mockDb) Exec(
 	_ string,
 	_ ...any,
 ) (pgconn.CommandTag, error) {
-	return m.execResult, m.execErr
+	return m.execResult, m.errExec
 }
 
 // Query runs a query and returns mock rows.
 func (m *mockDb) Query(
-	_ context.Context,
+	ctx context.Context,
 	sql string,
 	args ...any,
 ) (pgx.Rows, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, err
+	}
 	m.recordedSQL = append(m.recordedSQL, sql)
 	m.recordedArgs = append(m.recordedArgs, args)
-	if m.queryErr != nil {
-		return nil, m.queryErr
+	if m.errQuery != nil {
+		return nil, m.errQuery
 	}
 	if len(m.queryQueue) > 0 {
 		next := m.queryQueue[0]
@@ -229,25 +241,15 @@ func (r *mockRow) Scan(dest ...any) error {
 	if len(dest) == 0 {
 		return nil
 	}
-	pInt, okInt := dest[0].(*int64)
-	if okInt {
-		*pInt = r.value
-		return nil
-	}
-	pUint, okUint := dest[0].(*uint64)
-	if okUint {
-		*pUint = uint64(r.value)
-		return nil
-	}
-	pFloat, okFloat := dest[0].(*float64)
-	if okFloat {
-		*pFloat = float64(r.value)
-		return nil
-	}
-	pAny, okAny := dest[0].(*any)
-	if okAny {
-		*pAny = r.value
-		return nil
+	switch d := dest[0].(type) {
+	case *int64:
+		*d = r.value
+	case *uint64:
+		*d = uint64(r.value)
+	case *float64:
+		*d = float64(r.value)
+	case *any:
+		*d = r.value
 	}
 	return nil
 }
@@ -274,7 +276,7 @@ func (m *mockRows) RawValues() [][]byte {
 
 // Err returns any query error.
 func (m *mockRows) Err() error {
-	return m.rowsErr
+	return m.errRows
 }
 
 // Next advances the cursor to the next record.
@@ -288,7 +290,7 @@ func (m *mockRows) Next() bool {
 
 // Scan scans columns of the current row into destination values.
 func (m *mockRows) Scan(dest ...any) error {
-	if m.cursor-1 >= len(m.records) {
+	if m.cursor <= 0 || m.cursor-1 >= len(m.records) {
 		return errors.New("out of bounds scan")
 	}
 	row := m.records[m.cursor-1]
@@ -362,6 +364,22 @@ func testModelHydrate(
 		}
 	}
 	return pointers
+}
+
+// GetRelationQuery returns nil for the mock relation.
+func (m *mockRelation) GetRelationQuery() contract.QueryStateProvider {
+	return nil
+}
+
+// EagerLoad records parents and returns m.err.
+func (m *mockRelation) EagerLoad(
+	_ context.Context,
+	_ contract.DB,
+	parents []testModel,
+) error {
+	m.called = true
+	m.parents = parents
+	return m.err
 }
 
 // testMutatorDehydrate dehydrates a testMutator into columns and values.

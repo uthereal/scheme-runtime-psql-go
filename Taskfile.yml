@@ -16,7 +16,7 @@ tasks:
       - go.sum
       - "{{.GO_BIN}}"
     cmds:
-      - go test -race -v ./...
+      - go test -count=1 -race -v ./...
 
   vet:
     desc: Run go vet across all packages

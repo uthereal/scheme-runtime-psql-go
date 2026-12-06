@@ -7,8 +7,9 @@ import (
 	"go.chromium.org/luci/common/data/aip160"
 )
 
-// Test_Coerce_StringConstant tests coercion functions on String types.
 func Test_Coerce_StringConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = \"foo\"")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -18,8 +19,9 @@ func Test_Coerce_StringConstant(t *testing.T) {
 	assert.Equal(t, "foo", val)
 }
 
-// Test_Coerce_FloatConstant tests coercion functions on Float types.
 func Test_Coerce_FloatConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = 12.34")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -29,8 +31,9 @@ func Test_Coerce_FloatConstant(t *testing.T) {
 	assert.Equal(t, 12.34, val)
 }
 
-// Test_Coerce_IntConstant tests coercion functions on Int types.
 func Test_Coerce_IntConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = 1234")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -40,8 +43,9 @@ func Test_Coerce_IntConstant(t *testing.T) {
 	assert.Equal(t, int64(1234), val)
 }
 
-// Test_Coerce_BoolConstant tests coercion functions on Bool types.
 func Test_Coerce_BoolConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = true")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -52,15 +56,17 @@ func Test_Coerce_BoolConstant(t *testing.T) {
 
 	f2, err := aip160.ParseFilter("id = false")
 	assert.NoError(t, err)
-	arg2 := f2.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
+	seq2 := f2.Expression.Sequences[0]
+	arg2 := seq2.Factors[0].Terms[0].Simple.Restriction.Arg
 
 	val2, err := CoerceArgToBoolConstant(arg2)
 	assert.NoError(t, err)
 	assert.False(t, val2)
 }
 
-// Test_Coerce_TimestampConstant tests coercion functions on Timestamp types.
 func Test_Coerce_TimestampConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = \"2026-08-08T12:34:56Z\"")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -70,8 +76,9 @@ func Test_Coerce_TimestampConstant(t *testing.T) {
 	assert.Equal(t, int64(2026), int64(val.Year()))
 }
 
-// Test_Coerce_DurationConstant tests coercion functions on Duration types.
 func Test_Coerce_DurationConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = \"10s\"")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -82,16 +89,17 @@ func Test_Coerce_DurationConstant(t *testing.T) {
 
 	f2, err := aip160.ParseFilter("id = 30")
 	assert.NoError(t, err)
-	arg2 := f2.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
+	seq2 := f2.Expression.Sequences[0]
+	arg2 := seq2.Factors[0].Terms[0].Simple.Restriction.Arg
 
 	val2, err := CoerceArgToDurationConstant(arg2)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(30), int64(val2.Seconds()))
 }
 
-// Test_Coerce_NumericConstant tests coercion functions on Numeric decimal
-// types.
 func Test_Coerce_NumericConstant(t *testing.T) {
+	t.Parallel()
+
 	f, err := aip160.ParseFilter("id = 12.3456")
 	assert.NoError(t, err)
 	arg := f.Expression.Sequences[0].Factors[0].Terms[0].Simple.Restriction.Arg
@@ -101,8 +109,9 @@ func Test_Coerce_NumericConstant(t *testing.T) {
 	assert.NotNil(t, val)
 }
 
-// Test_Coerce_Errors tests invalid coercion scenario errors.
 func Test_Coerce_Errors(t *testing.T) {
+	t.Parallel()
+
 	// 1. CoerceArgToComparable errors
 	compositeArg := &aip160.Arg{
 		Composite: &aip160.Expression{},
@@ -440,5 +449,68 @@ func Test_Coerce_Errors(t *testing.T) {
 		},
 	}
 	_, err = CoerceArgToNumericConstant(invalidNumericArg)
+	assert.Error(t, err)
+}
+
+func Test_Coerce_EdgeCases(t *testing.T) {
+	t.Parallel()
+
+	_, err := CoerceArgToComparable(nil)
+	assert.Error(t, err)
+
+	nanArg := &aip160.Arg{
+		Comparable: &aip160.Comparable{
+			Member: &aip160.Member{
+				Value: &aip160.Value{Value: "NaN", Quoted: false},
+			},
+		},
+	}
+	_, err = CoerceArgToFloatConstant(nanArg)
+	assert.Error(t, err)
+	_, err = CoerceArgToDurationConstant(nanArg)
+	assert.Error(t, err)
+	_, err = CoerceArgToNumericConstant(nanArg)
+	assert.Error(t, err)
+
+	unquotedDurArg := &aip160.Arg{
+		Comparable: &aip160.Comparable{
+			Member: &aip160.Member{
+				Value: &aip160.Value{Value: "20s", Quoted: false},
+			},
+		},
+	}
+	dur, err := CoerceArgToDurationConstant(unquotedDurArg)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(20), int64(dur.Seconds()))
+
+	overflowIntDur := &aip160.Arg{
+		Comparable: &aip160.Comparable{
+			Member: &aip160.Member{
+				Value: &aip160.Value{Value: "999999999999", Quoted: false},
+			},
+		},
+	}
+	_, err = CoerceArgToDurationConstant(overflowIntDur)
+	assert.Error(t, err)
+
+	overflowFloatDur := &aip160.Arg{
+		Comparable: &aip160.Comparable{
+			Member: &aip160.Member{
+				Value: &aip160.Value{Value: "9223372036.854776", Quoted: false},
+			},
+		},
+	}
+	_, err = CoerceArgToDurationConstant(overflowFloatDur)
+	assert.Error(t, err)
+
+	quotedDurFields := &aip160.Arg{
+		Comparable: &aip160.Comparable{
+			Member: &aip160.Member{
+				Value:  &aip160.Value{Value: "10s", Quoted: true},
+				Fields: []*aip160.Value{{Value: "sub"}},
+			},
+		},
+	}
+	_, err = CoerceArgToDurationConstant(quotedDurFields)
 	assert.Error(t, err)
 }

@@ -26,10 +26,22 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Vet and test
         run: |
           go vet ./...
-          go test -race ./...
+          go test -count=1 -race ./...
+
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
   publish:
     name: Publish Release

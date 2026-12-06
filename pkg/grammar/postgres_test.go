@@ -6,27 +6,54 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Test_PostgresGrammar_NewPostgresGrammar tests NewPostgresGrammar constructor.
-func Test_PostgresGrammar_NewPostgresGrammar(t *testing.T) {
-	g := NewPostgresGrammar()
-	assert.NotNil(t, g)
+func Test_NewPostgresGrammar(t *testing.T) {
+	t.Parallel()
+
+	assert.NotNil(t, NewPostgresGrammar())
 }
 
-// Test_PostgresGrammar_SanitizeColumn tests sanitizeColumn identifier
-// sanitation.
-func Test_PostgresGrammar_SanitizeColumn(t *testing.T) {
-	// 1. Star column
-	assert.Equal(t, "*", sanitizeColumn("*"))
+func Test_SanitizeColumn(t *testing.T) {
+	t.Parallel()
 
-	// 2. Column suffix ".*" without schema prefix
-	assert.Equal(t, `"users".*`, sanitizeColumn("users.*"))
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "star", in: "*", want: "*"},
+		{name: "table star", in: "users.*", want: `"users".*`},
+		{name: "schema table star", in: "public.users.*", want: `"public"."users".*`},
+		{name: "simple column", in: "id", want: `"id"`},
+		{name: "qualified column", in: "users.id", want: `"users"."id"`},
+	}
 
-	// 3. Column suffix ".*" with schema prefix
-	assert.Equal(t, `"public"."users".*`, sanitizeColumn("public.users.*"))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	// 4. Identifier without dot
-	assert.Equal(t, `"id"`, sanitizeColumn("id"))
+			assert.Equal(t, tt.want, sanitizeColumn(tt.in))
+		})
+	}
+}
 
-	// 5. Identifier with dot
-	assert.Equal(t, `"users"."id"`, sanitizeColumn("users.id"))
+func Test_SanitizeTable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		schema string
+		table  string
+		want   string
+	}{
+		{name: "with schema", schema: "public", table: "users", want: `"public"."users"`},
+		{name: "without schema", schema: "", table: "users", want: `"users"`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, sanitizeTable(tt.schema, tt.table))
+		})
+	}
 }

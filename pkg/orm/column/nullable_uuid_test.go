@@ -5,12 +5,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
 func Test_NullableUUIDColumn(t *testing.T) {
+	t.Parallel()
+
 	c := NullableUUIDColumn[any]{
 		UUIDColumn: UUIDColumn[any]{
 			Column: Column[any, uuid.UUID]{Name: "subscription_id"},

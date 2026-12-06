@@ -4,30 +4,61 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
-// Test_ExistsWhere_GetQuery tests the GetQuery method of ExistsWhere.
-func Test_ExistsWhere_GetQuery(t *testing.T) {
-	q := mockQueryStateProvider{}
-	w := ExistsWhere{
-		Query: q,
+func Test_ExistsWhere(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		w    ExistsWhere
+	}{
+		{
+			name: "exists with query",
+			w: ExistsWhere{
+				Query:   mockQueryStateProvider{id: "q1"},
+				Not:     false,
+				Boolean: contract.BoolAnd,
+			},
+		},
+		{
+			name: "not exists with nil query",
+			w: ExistsWhere{
+				Query:   nil,
+				Not:     true,
+				Boolean: contract.BoolOr,
+			},
+		},
 	}
-	assert.Equal(t, q, w.GetQuery())
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.w.Query, tt.w.GetQuery())
+			assert.Equal(t, tt.w.Not, tt.w.IsNot())
+			assert.Equal(t, tt.w.Boolean, tt.w.GetBoolean())
+		})
+	}
 }
 
-// Test_ExistsWhere_IsNot tests the IsNot method of ExistsWhere.
-func Test_ExistsWhere_IsNot(t *testing.T) {
-	w := ExistsWhere{
-		Not: true,
-	}
-	assert.True(t, w.IsNot())
-}
+func Test_ExistsWhere_WithBoolean(t *testing.T) {
+	t.Parallel()
 
-// Test_ExistsWhere_GetBoolean tests the GetBoolean method of ExistsWhere.
-func Test_ExistsWhere_GetBoolean(t *testing.T) {
-	w := ExistsWhere{
+	q := mockQueryStateProvider{id: "q1"}
+	orig := ExistsWhere{
+		Query:   q,
+		Not:     true,
 		Boolean: contract.BoolAnd,
 	}
-	assert.Equal(t, contract.BoolAnd, w.GetBoolean())
+
+	updated, ok := orig.WithBoolean(contract.BoolOr).(ExistsWhere)
+	require.True(t, ok)
+	assert.Equal(t, contract.BoolOr, updated.GetBoolean())
+	assert.Equal(t, q, updated.GetQuery())
+	assert.True(t, updated.IsNot())
+	assert.Equal(t, contract.BoolAnd, orig.GetBoolean())
 }

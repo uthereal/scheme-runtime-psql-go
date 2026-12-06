@@ -132,8 +132,7 @@ type Aip160DurationSubject[T time.Duration, R any] interface {
 
 // EnumType represents any string or integer based type used for enum fields.
 type EnumType interface {
-	~string | ~int | ~int8 | ~int16 | ~int32 | ~int64 |
-		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64
+	~string | Integer
 }
 
 // Aip160EnumSubject defines the database column methods required for enums.

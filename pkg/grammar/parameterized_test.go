@@ -6,24 +6,41 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Test_BindingsTracker_Bind tests the Bind method of bindingsTracker to ensure
-// proper positional parameter tracking and state immutability.
 func Test_BindingsTracker_Bind(t *testing.T) {
-	t.Run("first bind", func(t *testing.T) {
-		b := bindingsTracker{}
-		placeholder, newTracker := b.Bind("first")
+	t.Parallel()
 
-		assert.Equal(t, "$1", placeholder)
-		assert.Equal(t, []any{"first"}, newTracker.values)
-		assert.Empty(t, b.values)
-	})
+	tests := []struct {
+		name         string
+		initial      []any
+		bindVal      any
+		wantHolder   string
+		wantBindings []any
+	}{
+		{
+			name:         "first bind",
+			initial:      nil,
+			bindVal:      "first",
+			wantHolder:   "$1",
+			wantBindings: []any{"first"},
+		},
+		{
+			name:         "subsequent bind",
+			initial:      []any{"first"},
+			bindVal:      "second",
+			wantHolder:   "$2",
+			wantBindings: []any{"first", "second"},
+		},
+	}
 
-	t.Run("subsequent bind", func(t *testing.T) {
-		b := bindingsTracker{values: []any{"first"}}
-		placeholder, finalTracker := b.Bind("second")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-		assert.Equal(t, "$2", placeholder)
-		assert.Equal(t, []any{"first", "second"}, finalTracker.values)
-		assert.Equal(t, []any{"first"}, b.values)
-	})
+			tracker := &bindingsTracker{values: tt.initial}
+			got := tracker.Bind(tt.bindVal)
+
+			assert.Equal(t, tt.wantHolder, got)
+			assert.Equal(t, tt.wantBindings, tracker.values)
+		})
+	}
 }

@@ -4,8 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockIntSubject struct {
@@ -24,15 +25,17 @@ func (m mockIntSubject) Gte(val int64) string { return m.GteFunc(val) }
 func (m mockIntSubject) Lt(val int64) string  { return m.LtFunc(val) }
 func (m mockIntSubject) Lte(val int64) string { return m.LteFunc(val) }
 
-// Test_IntegerField_Type tests the Type method of integerField.
 func Test_IntegerField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockIntSubject{}
 	f := NewIntegerField[int64, string](subject)
 	assert.Equal(t, contract.TypeInt, f.Type())
 }
 
-// Test_IntegerField_ValidateArg tests ValidateArg on integerField.
 func Test_IntegerField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockIntSubject{}
 	f := NewIntegerField[int64, string](subject)
 
@@ -45,8 +48,9 @@ func Test_IntegerField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_IntegerField_BuildCondition tests BuildCondition on integerField.
 func Test_IntegerField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockIntSubject{
 		EqFunc:  func(v int64) string { return "eq" },
 		NeqFunc: func(v int64) string { return "neq" },

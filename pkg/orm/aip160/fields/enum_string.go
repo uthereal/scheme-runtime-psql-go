@@ -4,15 +4,17 @@ import (
 	"fmt"
 	"maps"
 
+	luciaip160 "go.chromium.org/luci/common/data/aip160"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
-	luciaip160 "go.chromium.org/luci/common/data/aip160"
 )
 
 // stringEnumField is a filter field for string-based enums.
 type stringEnumField[T ~string, R any] struct {
 	subject         contract.Aip160EnumSubject[T, R]
 	mapInputToValue map[string]T
+	mapped          bool
 }
 
 // NewStringEnumField creates a new filter field for string-based enums.
@@ -31,6 +33,7 @@ func NewMappedStringEnumField[T ~string, R any](
 	return &stringEnumField[T, R]{
 		subject:         subject,
 		mapInputToValue: maps.Clone(mapInputToValue),
+		mapped:          true,
 	}
 }
 
@@ -39,13 +42,13 @@ func (f *stringEnumField[T, R]) Type() contract.Aip160FieldType {
 	return contract.TypeEnum
 }
 
-// resolve coerces arg to a string and maps it when mapInputToValue is set.
+// resolve coerces arg to a string and maps it when allowlist mapping is set.
 func (f *stringEnumField[T, R]) resolve(arg *luciaip160.Arg) (T, error) {
 	val, err := ormaip160.CoerceArgToStringConstant(arg)
 	if err != nil {
 		return "", err
 	}
-	if f.mapInputToValue == nil {
+	if !f.mapped {
 		return T(val), nil
 	}
 	mapped, ok := f.mapInputToValue[val]
@@ -71,15 +74,5 @@ func (f *stringEnumField[T, R]) BuildCondition(
 	if err != nil {
 		return zero, err
 	}
-	switch op {
-	case contract.OpEq:
-		return f.subject.Eq(val), nil
-	case contract.OpNotEq:
-		return f.subject.Neq(val), nil
-	default:
-		return zero, fmt.Errorf(
-			"unsupported operator %q for string enum field",
-			op,
-		)
-	}
+	return buildEqualityCondition(f.subject, op, val, "string enum")
 }

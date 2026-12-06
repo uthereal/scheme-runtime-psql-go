@@ -23,9 +23,6 @@ type BasicWhere interface {
 
 	// GetValue returns the literal value being compared against.
 	GetValue() any
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // BetweenWhere represents a range-boundary comparison condition.
@@ -43,9 +40,6 @@ type BetweenWhere interface {
 
 	// IsNot returns true if the BETWEEN check is negated.
 	IsNot() bool
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // ColumnWhere represents a comparison condition between two columns.
@@ -60,9 +54,6 @@ type ColumnWhere interface {
 
 	// GetSecond returns the name of the second column being compared.
 	GetSecond() string
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // DateWhere represents a date/time component extraction and comparison.
@@ -80,9 +71,6 @@ type DateWhere interface {
 
 	// GetValue returns the literal value being compared against.
 	GetValue() any
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // ExistsWhere represents a sub-query existence check condition.
@@ -94,9 +82,6 @@ type ExistsWhere interface {
 
 	// IsNot returns true if the EXISTS check is negated.
 	IsNot() bool
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // InWhere represents a set-membership evaluation condition.
@@ -111,9 +96,6 @@ type InWhere interface {
 
 	// IsNot returns true if the IN check is negated.
 	IsNot() bool
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // JsonWhere represents a JSON key comparison condition.
@@ -131,9 +113,6 @@ type JsonWhere interface {
 
 	// GetValue returns the literal comparison value.
 	GetValue() any
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // NestedWhere represents a grouped/nested set of query conditions.
@@ -145,9 +124,6 @@ type NestedWhere interface {
 
 	// IsNegated returns true if the nested conditions are negated.
 	IsNegated() bool
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // NullWhere represents a nullability check condition.
@@ -159,9 +135,6 @@ type NullWhere interface {
 
 	// IsNot returns true if the NULL check is negated.
 	IsNot() bool
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // RawWhere represents a raw SQL condition statement with binding arguments.
@@ -173,9 +146,6 @@ type RawWhere interface {
 
 	// GetBindings returns the bound parameters for the raw SQL query.
 	GetBindings() []any
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }
 
 // SubQueryWhere represents a column comparison against a scalar sub-query.
@@ -190,7 +160,4 @@ type SubQueryWhere interface {
 
 	// GetQuery returns the sub-query provider yielding the scalar result.
 	GetQuery() QueryStateProvider
-
-	// GetBoolean returns the conjunction operator linking this condition.
-	GetBoolean() BooleanOperator
 }

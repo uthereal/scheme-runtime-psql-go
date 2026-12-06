@@ -2,7 +2,6 @@ package single
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -89,34 +89,49 @@ var Relations = &Schema.Public
 // pgContainer holds the shared Postgres test container instance.
 var pgContainer *testutil.PostgresContainer
 
-// TestMain manages the global Postgres test container.
 func TestMain(m *testing.M) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-
-	var err error
-	pgContainer, err = testutil.StartPostgresContainer(ctx)
-	if err != nil {
-		fmt.Printf("Failed to start Postgres container: %v\n", err)
-		os.Exit(1)
-	}
-
-	err = pgContainer.SetupTemplateDB(ctx, "template_db", schemaDDL)
-	if err != nil {
-		fmt.Printf("Failed to setup template DB: %v\n", err)
-		_ = testutil.StopPostgresContainer(ctx, pgContainer)
-		os.Exit(1)
-	}
-
-	code := m.Run()
-
-	_ = testutil.StopPostgresContainer(ctx, pgContainer)
-	os.Exit(code)
+	os.Exit(run(m))
 }
 
-// Test_Integration_Mutations tests all insert, update, delete, and upsert
-// operations.
+// run starts the shared Postgres container, runs tests, and tears it down.
+func run(m *testing.M) int {
+	ctxStart, cancelStart := context.WithTimeout(
+		context.Background(),
+		2*time.Minute,
+	)
+	defer cancelStart()
+
+	var err error
+	pgContainer, err = testutil.StartPostgresContainer(ctxStart)
+	if err != nil {
+		_, _ = fmt.Fprintf(
+			os.Stderr,
+			"Failed to start Postgres container: %v\n",
+			err,
+		)
+		return 1
+	}
+	defer func() {
+		ctxStop, cancelStop := context.WithTimeout(
+			context.WithoutCancel(ctxStart),
+			30*time.Second,
+		)
+		defer cancelStop()
+		_ = testutil.StopPostgresContainer(ctxStop, pgContainer)
+	}()
+
+	err = pgContainer.SetupTemplateDB(ctxStart, "template_db", schemaDDL)
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Failed to setup template DB: %v\n", err)
+		return 1
+	}
+
+	return m.Run()
+}
+
 func Test_Integration_Mutations(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -129,16 +144,16 @@ func Test_Integration_Mutations(t *testing.T) {
 		emailVal := "alice@example.com"
 		ageVal := 30
 		tagsVal := []string{"admin", "beta"}
-		prefsVal := map[string]any{"theme": "dark"}
-		metaVal := map[string]string{"env": "test"}
+		mapPrefKeyToValue := map[string]any{"theme": "dark"}
+		mapMetaKeyToValue := map[string]string{"env": "test"}
 		createdVal := time.Now().Truncate(time.Microsecond)
 
 		mut := UserMutator{
 			Email:       contract.Set[string]{IsSet: true, Value: emailVal},
 			Age:         contract.Set[*int]{IsSet: true, Value: &ageVal},
 			Tags:        contract.Set[[]string]{IsSet: true, Value: tagsVal},
-			Preferences: contract.Set[*map[string]any]{IsSet: true, Value: &prefsVal},
-			Metadata:    contract.Set[map[string]string]{IsSet: true, Value: metaVal},
+			Preferences: contract.Set[*map[string]any]{IsSet: true, Value: &mapPrefKeyToValue},
+			Metadata:    contract.Set[map[string]string]{IsSet: true, Value: mapMetaKeyToValue},
 			CreatedAt:   contract.Set[time.Time]{IsSet: true, Value: createdVal},
 		}
 
@@ -148,8 +163,8 @@ func Test_Integration_Mutations(t *testing.T) {
 		assert.Equal(t, emailVal, u.Email)
 		assert.Equal(t, ageVal, *u.Age)
 		assert.Equal(t, tagsVal, u.Tags)
-		assert.Equal(t, prefsVal, *u.Preferences)
-		assert.Equal(t, metaVal, u.Metadata)
+		assert.Equal(t, mapPrefKeyToValue, *u.Preferences)
+		assert.Equal(t, mapMetaKeyToValue, u.Metadata)
 		assert.True(t, u.CreatedAt.Equal(createdVal))
 
 		user = *u
@@ -225,7 +240,7 @@ func Test_Integration_Mutations(t *testing.T) {
 				},
 			})
 		require.Error(t, err)
-		assert.True(t, errors.Is(err, pgx.ErrNoRows))
+		assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 		// Multiple rows rolls back and returns ErrMultipleRowsAffected
 		err = NewUserQuery(db).Update(ctx, UserMutator{
@@ -235,7 +250,7 @@ func Test_Integration_Mutations(t *testing.T) {
 			},
 		})
 		require.Error(t, err)
-		assert.True(t, errors.Is(err, contract.ErrMultipleRowsAffected))
+		assert.ErrorIs(t, err, contract.ErrMultipleRowsAffected)
 
 		// Verify database rolled back: no records with all@example.com
 		countAll, err := NewUserQuery(db).
@@ -252,7 +267,7 @@ func Test_Integration_Mutations(t *testing.T) {
 			},
 		})
 		require.Error(t, err)
-		assert.True(t, errors.Is(err, contract.ErrMultipleRowsAffected))
+		assert.ErrorIs(t, err, contract.ErrMultipleRowsAffected)
 
 		// Verify database was actually rolled back for UpdateReturning
 		countRet, err := NewUserQuery(db).
@@ -312,7 +327,7 @@ func Test_Integration_Mutations(t *testing.T) {
 			Schema.Public.User.ID,
 		).InsertReturning(ctx, nothingMut)
 		require.Error(t, err)
-		assert.True(t, errors.Is(err, pgx.ErrNoRows))
+		assert.ErrorIs(t, err, pgx.ErrNoRows)
 
 		// Non-returning Insert with OnConflictDoNothing returns (false, nil)
 		// when conflict occurs
@@ -339,9 +354,9 @@ func Test_Integration_Mutations(t *testing.T) {
 	})
 }
 
-// Test_Integration_Queries_And_Filters tests standard retrieval, filters,
-// and orders.
 func Test_Integration_Queries_And_Filters(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -446,7 +461,7 @@ func Test_Integration_Queries_And_Filters(t *testing.T) {
 			Where(Schema.Public.User.Email.Eq("notfound")).
 			First(ctx)
 		require.Error(t, err)
-		assert.True(t, errors.Is(err, pgx.ErrNoRows))
+		assert.ErrorIs(t, err, pgx.ErrNoRows)
 	})
 
 	t.Run("Array Contains and Overlaps", func(t *testing.T) {
@@ -608,9 +623,9 @@ func Test_Integration_Queries_And_Filters(t *testing.T) {
 	})
 }
 
-// Test_Integration_Pagination tests limit, offset, and various paginate
-// methods.
 func Test_Integration_Pagination(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -654,8 +669,9 @@ func Test_Integration_Pagination(t *testing.T) {
 	})
 }
 
-// Test_Integration_Aggregates tests Min, Max, Avg, and Sum aggregates.
 func Test_Integration_Aggregates(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -701,9 +717,9 @@ func Test_Integration_Aggregates(t *testing.T) {
 	assert.Equal(t, 90, sumVal)
 }
 
-// Test_Integration_Relations tests loading all relationship types and
-// mapping them.
 func Test_Integration_Relations(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -912,9 +928,9 @@ func Test_Integration_Relations(t *testing.T) {
 	)
 }
 
-// Test_Integration_Custom_Projection tests QueryBuilder.Select(...) custom
-// projection.
 func Test_Integration_Custom_Projection(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -946,9 +962,9 @@ func Test_Integration_Custom_Projection(t *testing.T) {
 	assert.Equal(t, int64(0), projectedUsers[0].ID)
 }
 
-// Test_Integration_AdvancedFeatures tests advanced column operators,
-// geospatial metrics, nullable sorting limits, JSONB keys, and subqueries.
 func Test_Integration_AdvancedFeatures(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	db, cleanup, err := pgContainer.CreateDB(ctx, t)
 	require.NoError(t, err)
@@ -965,14 +981,14 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 	// Insert static users with different tags, preferences, metadata, and age
 	u1, err := userQuery.InsertReturning(ctx, UserMutator{
 		Email: contract.Set[string]{IsSet: true, Value: "a1@example.com"},
-		Age:   contract.Set[*int]{IsSet: true, Value: pointerTo(25)},
+		Age:   contract.Set[*int]{IsSet: true, Value: new(25)},
 		Tags: contract.Set[[]string]{
 			IsSet: true,
 			Value: []string{"admin", "editor"},
 		},
 		Preferences: contract.Set[*map[string]any]{
 			IsSet: true,
-			Value: pointerTo(map[string]any{
+			Value: new(map[string]any{
 				"theme": "dark",
 				"notifications": map[string]any{
 					"email": true,
@@ -988,14 +1004,14 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 
 	u2, err := userQuery.InsertReturning(ctx, UserMutator{
 		Email: contract.Set[string]{IsSet: true, Value: "a2@example.com"},
-		Age:   contract.Set[*int]{IsSet: true, Value: pointerTo(35)},
+		Age:   contract.Set[*int]{IsSet: true, Value: new(35)},
 		Tags: contract.Set[[]string]{
 			IsSet: true,
 			Value: []string{"editor", "moderator"},
 		},
 		Preferences: contract.Set[*map[string]any]{
 			IsSet: true,
-			Value: pointerTo(map[string]any{
+			Value: new(map[string]any{
 				"theme": "light",
 				"notifications": map[string]any{
 					"email": false,
@@ -1260,9 +1276,4 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, users, 2)
 	})
-}
-
-// pointerTo returns a pointer to the given value.
-func pointerTo[T any](v T) *T {
-	return &v
 }

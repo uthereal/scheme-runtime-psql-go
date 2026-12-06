@@ -6,25 +6,27 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Test_ByteColumn_PostgresCast verifies that PostgresCast returns the
-// correct bytea cast suffix.
 func Test_ByteColumn_PostgresCast(t *testing.T) {
+	t.Parallel()
+
 	c := ByteColumn[any]{
 		Column: Column[any, []byte]{Name: "payload"},
 	}
 	assert.Equal(t, "::bytea[]", c.PostgresCast())
 }
 
-// Test_ByteColumn_ColumnName verifies ColumnName returns the correct column name.
 func Test_ByteColumn_ColumnName(t *testing.T) {
+	t.Parallel()
+
 	c := ByteColumn[any]{
 		Column: Column[any, []byte]{Name: "data"},
 	}
 	assert.Equal(t, "data", c.ColumnName())
 }
 
-// Test_ByteColumn_QueryHelpers verifies basic query builder helpers on ByteColumn.
 func Test_ByteColumn_QueryHelpers(t *testing.T) {
+	t.Parallel()
+
 	c := ByteColumn[any]{
 		Column: Column[any, []byte]{Name: "blob"},
 	}
@@ -40,8 +42,9 @@ func Test_ByteColumn_QueryHelpers(t *testing.T) {
 	assert.False(t, c.IsArray())
 }
 
-// Test_ByteColumn_ToTypedSlice verifies ToTypedSlice conversion.
 func Test_ByteColumn_ToTypedSlice(t *testing.T) {
+	t.Parallel()
+
 	c := ByteColumn[any]{
 		Column: Column[any, []byte]{Name: "blob"},
 	}
@@ -59,8 +62,9 @@ func Test_ByteColumn_ToTypedSlice(t *testing.T) {
 	assert.Equal(t, []*[]byte{&b1, &b2, nil}, typedPtr)
 }
 
-// Test_NullableByteColumn verifies all nullable condition and order helpers.
 func Test_NullableByteColumn(t *testing.T) {
+	t.Parallel()
+
 	c := NullableByteColumn[any]{
 		ByteColumn: ByteColumn[any]{
 			Column: Column[any, []byte]{Name: "blob"},

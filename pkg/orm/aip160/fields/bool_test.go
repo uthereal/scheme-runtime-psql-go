@@ -5,8 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockBoolSubject struct {
@@ -22,15 +23,17 @@ func (m mockBoolSubject) Neq(val bool) string {
 	return m.NeqFunc(val)
 }
 
-// Test_BoolField_Type tests the Type method of boolField.
 func Test_BoolField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockBoolSubject{}
 	f := NewBoolField[string](subject)
 	assert.Equal(t, contract.TypeBool, f.Type())
 }
 
-// Test_BoolField_ValidateArg tests ValidateArg on boolField.
 func Test_BoolField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockBoolSubject{}
 	f := NewBoolField[string](subject)
 
@@ -51,8 +54,9 @@ func Test_BoolField_ValidateArg(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Test_BoolField_BuildCondition tests BuildCondition on boolField.
 func Test_BoolField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockBoolSubject{
 		EqFunc: func(v bool) string {
 			return fmt.Sprintf("eq(%t)", v)

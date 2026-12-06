@@ -5,44 +5,52 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.chromium.org/luci/common/data/aip160"
 )
 
-// Test_IterativeWalk_EmptyExpression tests IterativeWalk with an empty
-// expression.
 func Test_IterativeWalk_EmptyExpression(t *testing.T) {
-	root := &aip160.Filter{}
-	err := IterativeWalk(root, func(node any) error {
-		return nil
-	})
-	assert.NoError(t, err)
-}
+	t.Parallel()
 
-// Test_IterativeWalk_Success tests iterative post-order traversal with
-// callback.
-func Test_IterativeWalk_Success(t *testing.T) {
-	f, err := aip160.ParseFilter(
-		"id = 10 OR (name = \"foo\" AND -is_active = true)",
+	assert.NoError(t, IterativeWalk(nil, func(_ any) error { return nil }))
+	assert.NoError(
+		t,
+		IterativeWalk(&aip160.Filter{}, func(_ any) error { return nil }),
 	)
-	assert.NoError(t, err)
-
-	var visited []any
-	err = IterativeWalk(f, func(node any) error {
-		visited = append(visited, node)
-		return nil
-	})
-	assert.NoError(t, err)
-	assert.NotEmpty(t, visited)
 }
 
-// Test_IterativeWalk_Error tests IterativeWalk when callback returns an error.
-func Test_IterativeWalk_Error(t *testing.T) {
-	f, err := aip160.ParseFilter("id = 10")
-	assert.NoError(t, err)
+func Test_IterativeWalk_Success(t *testing.T) {
+	t.Parallel()
 
-	expectedErr := errors.New("walk error")
+	f, err := aip160.ParseFilter(
+		`id = 10 OR (name = "foo" AND -is_active = true)`,
+	)
+	require.NoError(t, err)
+
+	var restrictionFields []string
 	err = IterativeWalk(f, func(node any) error {
-		return expectedErr
+		r, ok := node.(*aip160.Restriction)
+		if ok && r.Comparable != nil && r.Comparable.Member != nil {
+			restrictionFields = append(
+				restrictionFields,
+				r.Comparable.Member.Input(),
+			)
+		}
+		return nil
 	})
-	assert.ErrorIs(t, err, expectedErr)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"id", "name", "is_active"}, restrictionFields)
+}
+
+func Test_IterativeWalk_Error(t *testing.T) {
+	t.Parallel()
+
+	f, err := aip160.ParseFilter("id = 10")
+	require.NoError(t, err)
+
+	errWalk := errors.New("walk error")
+	err = IterativeWalk(f, func(_ any) error {
+		return errWalk
+	})
+	assert.ErrorIs(t, err, errWalk)
 }

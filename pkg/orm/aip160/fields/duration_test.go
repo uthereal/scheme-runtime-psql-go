@@ -5,8 +5,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
 type mockDurationSubject struct {
@@ -42,15 +43,17 @@ func (m mockDurationSubject) Lte(val time.Duration) string {
 	return m.LteFunc(val)
 }
 
-// Test_DurationField_Type tests the Type method of durationField.
 func Test_DurationField_Type(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDurationSubject{}
 	f := NewDurationField[time.Duration, string](subject)
 	assert.Equal(t, contract.TypeDuration, f.Type())
 }
 
-// Test_DurationField_ValidateArg tests ValidateArg on durationField.
 func Test_DurationField_ValidateArg(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDurationSubject{}
 	f := NewDurationField[time.Duration, string](subject)
 
@@ -63,8 +66,9 @@ func Test_DurationField_ValidateArg(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// Test_DurationField_BuildCondition tests BuildCondition on durationField.
 func Test_DurationField_BuildCondition(t *testing.T) {
+	t.Parallel()
+
 	subject := mockDurationSubject{
 		EqFunc:  func(v time.Duration) string { return "eq" },
 		NeqFunc: func(v time.Duration) string { return "neq" },

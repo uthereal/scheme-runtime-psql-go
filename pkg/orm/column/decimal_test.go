@@ -7,8 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Test_DecimalColumn_Gt tests the Gt method of DecimalColumn.
 func Test_DecimalColumn_Gt(t *testing.T) {
+	t.Parallel()
+
 	c := DecimalColumn[any, pgtype.Numeric]{
 		Name: "dec",
 	}
@@ -16,8 +17,9 @@ func Test_DecimalColumn_Gt(t *testing.T) {
 	assert.NotNil(t, w)
 }
 
-// Test_DecimalColumn_Gte tests the Gte method of DecimalColumn.
 func Test_DecimalColumn_Gte(t *testing.T) {
+	t.Parallel()
+
 	c := DecimalColumn[any, pgtype.Numeric]{
 		Name: "dec",
 	}
@@ -25,8 +27,9 @@ func Test_DecimalColumn_Gte(t *testing.T) {
 	assert.NotNil(t, w)
 }
 
-// Test_DecimalColumn_Lt tests the Lt method of DecimalColumn.
 func Test_DecimalColumn_Lt(t *testing.T) {
+	t.Parallel()
+
 	c := DecimalColumn[any, pgtype.Numeric]{
 		Name: "dec",
 	}
@@ -34,8 +37,9 @@ func Test_DecimalColumn_Lt(t *testing.T) {
 	assert.NotNil(t, w)
 }
 
-// Test_DecimalColumn_Lte tests the Lte method of DecimalColumn.
 func Test_DecimalColumn_Lte(t *testing.T) {
+	t.Parallel()
+
 	c := DecimalColumn[any, pgtype.Numeric]{
 		Name: "dec",
 	}
