@@ -2497,3 +2497,18 @@ func Test_QueryBuilder_AdditionalCoverage(t *testing.T) {
 		assert.Equal(t, "*", qb.aggregate.Column)
 	})
 }
+
+func Test_QueryBuilder_AsOrder(t *testing.T) {
+	t.Parallel()
+
+	compiler := grammar.NewPostgresGrammar()
+	sub := NewQueryBuilder[testModel, testMutator](
+		nil, compiler, testTable, testModelHydrate, testMutatorDehydrate,
+	).Select(testTable.DefaultColumns[0]).Limit(1)
+
+	ord := sub.AsOrder(contract.SortDesc)
+	subOrd, ok := ord.(order.SubQueryOrder)
+	require.True(t, ok)
+	assert.Equal(t, sub, subOrd.Query)
+	assert.Equal(t, contract.SortDesc, subOrd.Direction)
+}

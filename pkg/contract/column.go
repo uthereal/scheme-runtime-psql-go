@@ -18,3 +18,10 @@ type Column[Model any] interface {
 	// IsArray returns true if this column is an array type in the database.
 	IsArray() bool
 }
+
+// QualifiedColumn provides a schema- and table-qualified column identifier
+// for column-to-column comparisons in correlated subqueries and joins.
+type QualifiedColumn interface {
+	// QualifiedColumnName returns "schema.table.column".
+	QualifiedColumnName() string
+}

@@ -18,12 +18,19 @@ import (
 // Column represents a base database column schema mapped to a specific
 // Model and field type.
 type Column[Model any, Type any] struct {
-	Name string
+	Schema string
+	Table  string
+	Name   string
 }
 
 // ColumnName returns the physical name of the column in the database table.
 func (c Column[Model, Type]) ColumnName() string {
 	return c.Name
+}
+
+// QualifiedColumnName returns the schema- and table-qualified column name.
+func (c Column[Model, Type]) QualifiedColumnName() string {
+	return c.Schema + "." + c.Table + "." + c.Name
 }
 
 // PostgresCast returns the PostgreSQL array cast suffix for Type.
@@ -144,6 +151,72 @@ func (c Column[Model, Type]) Desc() contract.Order {
 	return columnOrder(c.Name, contract.SortDesc, "")
 }
 
+// Order returns an ORDER BY clause for this column in direction dir.
+func (c Column[Model, Type]) Order(dir contract.SortDirection) contract.Order {
+	return columnOrder(c.Name, dir, "")
+}
+
+// EqColumn returns a column-to-column equality condition (e.g., a = b).
+func (c Column[Model, Type]) EqColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpEqual, other.QualifiedColumnName(),
+	)
+}
+
+// NeqColumn returns a column-to-column inequality condition (e.g., a != b).
+func (c Column[Model, Type]) NeqColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpNotEqual,
+		other.QualifiedColumnName(),
+	)
+}
+
+// GtColumn returns a column-to-column greater-than condition (e.g., a > b).
+func (c Column[Model, Type]) GtColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpGreaterThan,
+		other.QualifiedColumnName(),
+	)
+}
+
+// GteColumn returns a column-to-column greater-than-or-equal condition
+// (e.g., a >= b).
+func (c Column[Model, Type]) GteColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpGreaterThanOrEqual,
+		other.QualifiedColumnName(),
+	)
+}
+
+// LtColumn returns a column-to-column less-than condition (e.g., a < b).
+func (c Column[Model, Type]) LtColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpLessThan,
+		other.QualifiedColumnName(),
+	)
+}
+
+// LteColumn returns a column-to-column less-than-or-equal condition
+// (e.g., a <= b).
+func (c Column[Model, Type]) LteColumn(
+	other contract.QualifiedColumn,
+) contract.Where {
+	return columnWhere(
+		c.QualifiedColumnName(), contract.OpLessThanOrEqual,
+		other.QualifiedColumnName(),
+	)
+}
+
 // Eq returns a standard equality check condition (e.g., column = value).
 func (c Column[Model, Type]) Eq(val Type) contract.Where {
 	return basicWhere(c.Name, contract.OpEqual, val)
@@ -244,6 +317,18 @@ func basicWhere(
 		Column:   col,
 		Operator: op,
 		Value:    val,
+		Boolean:  contract.BoolAnd,
+	}
+}
+
+// columnWhere constructs an AND-linked ColumnWhere condition.
+func columnWhere(
+	first string, op contract.ComparisonOperator, second string,
+) contract.Where {
+	return where.ColumnWhere{
+		First:    first,
+		Operator: op,
+		Second:   second,
 		Boolean:  contract.BoolAnd,
 	}
 }

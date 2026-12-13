@@ -218,3 +218,69 @@ func Test_Column_ToTypedSlice(t *testing.T) {
 	)
 	assert.Equal(t, []netip.Addr{}, c.ToTypedSlice([]any{}))
 }
+
+func Test_Column_QualifiedAndComparisons(t *testing.T) {
+	t.Parallel()
+
+	left := UUIDColumn[any]{
+		Column: Column[any, uuid.UUID]{
+			Schema: "gateway_global",
+			Table:  "translations",
+			Name:   "id",
+		},
+	}
+	right := NullableUUIDColumn[any]{
+		UUIDColumn: UUIDColumn[any]{
+			Column: Column[any, uuid.UUID]{
+				Schema: "gateway_global",
+				Table:  "items",
+				Name:   "name_translation_id",
+			},
+		},
+	}
+
+	assert.Equal(
+		t, "gateway_global.translations.id", left.QualifiedColumnName(),
+	)
+	assert.Equal(
+		t, "gateway_global.items.name_translation_id",
+		right.QualifiedColumnName(),
+	)
+
+	tests := []struct {
+		name string
+		got  contract.Where
+		op   contract.ComparisonOperator
+	}{
+		{name: "EqColumn", got: left.EqColumn(right), op: contract.OpEqual},
+		{name: "NeqColumn", got: left.NeqColumn(right), op: contract.OpNotEqual},
+		{name: "GtColumn", got: left.GtColumn(right), op: contract.OpGreaterThan},
+		{name: "GteColumn", got: left.GteColumn(right), op: contract.OpGreaterThanOrEqual},
+		{name: "LtColumn", got: left.LtColumn(right), op: contract.OpLessThan},
+		{name: "LteColumn", got: left.LteColumn(right), op: contract.OpLessThanOrEqual},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cw, ok := tt.got.(where.ColumnWhere)
+			assert.True(t, ok)
+			assert.Equal(t, "gateway_global.translations.id", cw.First)
+			assert.Equal(t, tt.op, cw.Operator)
+			assert.Equal(t, "gateway_global.items.name_translation_id", cw.Second)
+			assert.Equal(t, contract.BoolAnd, cw.Boolean)
+		})
+	}
+
+	assert.Equal(
+		t,
+		order.ColumnOrder{Column: "id", Direction: contract.SortAsc},
+		left.Order(contract.SortAsc),
+	)
+	assert.Equal(
+		t,
+		order.ColumnOrder{Column: "name_translation_id", Direction: contract.SortDesc},
+		right.Order(contract.SortDesc),
+	)
+}

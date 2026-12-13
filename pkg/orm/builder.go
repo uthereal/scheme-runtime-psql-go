@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
@@ -328,6 +329,16 @@ func (qb *QueryBuilder[Model, Mutator]) Having(
 ) *QueryBuilder[Model, Mutator] {
 	qb.havings = append(qb.havings, w)
 	return qb
+}
+
+// AsOrder wraps this query as a scalar subquery ORDER BY clause.
+func (qb *QueryBuilder[Model, Mutator]) AsOrder(
+	dir contract.SortDirection,
+) contract.Order {
+	return order.SubQueryOrder{
+		Query:     qb,
+		Direction: dir,
+	}
 }
 
 // nestWheres groups where conditions into a nested where clause joined by
