@@ -15,3 +15,12 @@ type Relation[ParentModel any] interface {
 		parents []ParentModel,
 	) error
 }
+
+// FilterableRelation represents a relationship from ParentModel to ChildModel
+// that lifts a child predicate into a correlated EXISTS predicate on
+// ParentModel.
+type FilterableRelation[ParentModel any, ChildModel any] interface {
+	// WhereChildExists returns a correlated EXISTS predicate on ParentModel
+	// requiring at least one related ChildModel matching w.
+	WhereChildExists(w ModelWhere[ChildModel]) (cond ModelWhere[ParentModel])
+}

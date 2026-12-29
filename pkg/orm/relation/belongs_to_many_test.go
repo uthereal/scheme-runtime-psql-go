@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/grammar"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
@@ -35,7 +36,7 @@ func Test_BelongsToMany_GetRelationQuery(t *testing.T) {
 			) *orm.QueryBuilder[relChild, relMutator] {
 				return nil
 			},
-		}.Where(where.BasicWhere{Column: "name"})
+		}.Where(where.Bind[relChild](where.BasicWhere{Column: "name"}))
 		assert.Nil(t, r.GetRelationQuery())
 	})
 
@@ -47,7 +48,11 @@ func Test_BelongsToMany_GetRelationQuery(t *testing.T) {
 		}
 		constrained := base.
 			Customise(nil).
-			Where(where.BasicWhere{Column: "name", Operator: "=", Value: "a"}).
+			Where(
+				where.Bind[relChild](
+					where.BasicWhere{Column: "name", Operator: "=", Value: "a"},
+				),
+			).
 			Constrain(func(
 				qb *orm.QueryBuilder[relChild, relMutator],
 			) *orm.QueryBuilder[relChild, relMutator] {
@@ -204,7 +209,9 @@ func Test_BelongsToMany_EagerLoad(t *testing.T) {
 			Hydrator: func(p *relParent, cs []relChild) {
 				p.Children = cs
 			},
-		}.Where(where.BasicWhere{Column: "name", Operator: "!=", Value: "x"})
+		}.Where(where.Bind[relChild](
+			where.BasicWhere{Column: "name", Operator: "!=", Value: "x"},
+		))
 
 		require.NoError(t, r.EagerLoad(t.Context(), db, parents))
 		require.Len(t, db.queries, 2)
@@ -351,4 +358,120 @@ func Test_NormalizeKey(t *testing.T) {
 			assert.Equal(t, tt.want, normalizeKey(tt.in))
 		})
 	}
+}
+
+func Test_BelongsToMany_ExistsAndWhereChildExists(t *testing.T) {
+	t.Parallel()
+
+	g := grammar.NewPostgresGrammar()
+
+	parentIDCol := column.NumericColumn[relParent, int64]{
+		Schema: "public",
+		Table:  "parents",
+		Name:   "id",
+	}
+	childIDCol := column.NumericColumn[relChild, int64]{
+		Schema: "public",
+		Table:  "children",
+		Name:   "id",
+	}
+	childNameCol := column.StringColumn[relChild, string]{
+		Schema: "public",
+		Table:  "children",
+		Name:   "name",
+	}
+	parentMeta := contract.TableMetadata[relParent]{
+		SchemaName:     "public",
+		TableName:      "parents",
+		DefaultColumns: []contract.Column[relParent]{parentIDCol},
+	}
+	newParentQB := func() *orm.QueryBuilder[relParent, relMutator] {
+		return orm.NewQueryBuilder[relParent, relMutator](
+			nil, g, parentMeta, nil, nil,
+		)
+	}
+
+	btm := BelongsToMany[relParent, relChild, relMutator]{
+		PivotSchema:             "tenant",
+		PivotTable:              "parent_children",
+		PivotForeignKeyToParent: "parent_id",
+		PivotForeignKeyToChild:  "child_id",
+		LocalKeyColumn:          parentIDCol,
+		ChildForeignKeyColumn:   childIDCol,
+		ChildQueryFactory:       newChildQB,
+	}
+
+	sqlExists, args := g.CompileSelect(
+		newParentQB().Where(btm.WhereChildExists(childNameCol.Eq("shared"))),
+	)
+	assert.Equal(
+		t,
+		`SELECT "id" FROM "public"."parents" `+
+			`WHERE EXISTS (SELECT * FROM "public"."children" `+
+			`WHERE "name" = $1 `+
+			`AND EXISTS (SELECT * FROM "tenant"."parent_children" `+
+			`WHERE "tenant"."parent_children"."parent_id" = "public"."parents"."id" `+
+			`AND "tenant"."parent_children"."child_id" = "public"."children"."id"))`,
+		sqlExists,
+	)
+	assert.Equal(t, []any{"shared"}, args)
+
+	sqlNotExists, _ := g.CompileSelect(newParentQB().Where(btm.NotExists()))
+	assert.Equal(
+		t,
+		`SELECT "id" FROM "public"."parents" `+
+			`WHERE NOT EXISTS (SELECT * FROM "public"."children" `+
+			`WHERE EXISTS (SELECT * FROM "tenant"."parent_children" `+
+			`WHERE "tenant"."parent_children"."parent_id" = "public"."parents"."id" `+
+			`AND "tenant"."parent_children"."child_id" = "public"."children"."id"))`,
+		sqlNotExists,
+	)
+
+	selfBTM := BelongsToMany[relChild, relChild, relMutator]{
+		PivotTable:              "public.child_links",
+		PivotForeignKeyToParent: "from_id",
+		PivotForeignKeyToChild:  "to_id",
+		LocalKeyColumn:          childIDCol,
+		ChildForeignKeyColumn:   childIDCol,
+		ChildQueryFactory:       newChildQB,
+	}
+	selfSQL, _ := g.CompileSelect(newChildQB(nil).Where(selfBTM.Exists()))
+	assert.Equal(
+		t,
+		`SELECT "id", "parent_id", "tenant_id", "name" `+
+			`FROM "public"."children" `+
+			`WHERE EXISTS (SELECT * FROM "public"."children" AS "__scheme_rel" `+
+			`WHERE EXISTS (SELECT * FROM "public"."child_links" `+
+			`WHERE "public"."child_links"."from_id" = "public"."children"."id" `+
+			`AND "public"."child_links"."to_id" = "__scheme_rel"."id"))`,
+		selfSQL,
+	)
+
+	emptyBTM := BelongsToMany[relParent, relChild, relMutator]{}
+	assert.Nil(
+		t,
+		emptyBTM.Exists().WhereClause().(where.ExistsWhere).GetQuery(),
+	)
+
+	pState := pivotQueryState{schemaName: "public", tableName: "piv"}
+	assert.Equal(t, "public", pState.GetSchemaName())
+	assert.Equal(t, "piv", pState.GetTableName())
+	assert.Nil(t, pState.GetDefaultColumns())
+	assert.Nil(t, pState.GetSelectedColumns())
+	assert.False(t, pState.IsDistinct())
+	assert.Nil(t, pState.GetAggregate())
+	assert.Nil(t, pState.GetOrders())
+	assert.Nil(t, pState.GetGroups())
+	assert.Nil(t, pState.GetHavings())
+	lim, hasLim := pState.GetLimit()
+	assert.Zero(t, lim)
+	assert.False(t, hasLim)
+	off, hasOff := pState.GetOffset()
+	assert.Zero(t, off)
+	assert.False(t, hasOff)
+	cast, typed, isArr := pState.GetColumnCastAndTypedSlice("a", []any{1})
+	assert.Empty(t, cast)
+	assert.Equal(t, []any{1}, typed)
+	assert.False(t, isArr)
+	assert.Nil(t, pState.GetOnConflict())
 }

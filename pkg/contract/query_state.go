@@ -50,3 +50,20 @@ type QueryStateProvider interface {
 	// GetOnConflict returns the conflict resolution clause if configured.
 	GetOnConflict() *OnConflictClause
 }
+
+// ScalarQuery pairs a read-only single-column QueryStateProvider with its
+// projected Go value type T for type-safe IN and NOT IN subqueries.
+type ScalarQuery[T any] interface {
+	QueryStateProvider
+
+	// BindValue binds this scalar subquery to T at compile time.
+	BindValue(val T)
+}
+
+// TableAliasProvider is optionally implemented by a QueryStateProvider when
+// its FROM table requires an explicit SQL alias (for example in
+// self-referential correlated subqueries).
+type TableAliasProvider interface {
+	// GetTableAlias returns the SQL table alias, or "" when unaliased.
+	GetTableAlias() (alias string)
+}

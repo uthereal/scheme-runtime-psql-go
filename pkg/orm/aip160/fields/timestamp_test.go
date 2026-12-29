@@ -19,24 +19,42 @@ type mockTimestampSubject struct {
 	LteFunc func(time.Time) string
 }
 
-func (m mockTimestampSubject) Eq(val time.Time) string { return m.EqFunc(val) }
-func (m mockTimestampSubject) Neq(val time.Time) string {
-	return m.NeqFunc(val)
+func (m mockTimestampSubject) Eq(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
-func (m mockTimestampSubject) Gt(val time.Time) string { return m.GtFunc(val) }
-func (m mockTimestampSubject) Gte(val time.Time) string {
-	return m.GteFunc(val)
+func (m mockTimestampSubject) Neq(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
-func (m mockTimestampSubject) Lt(val time.Time) string { return m.LtFunc(val) }
-func (m mockTimestampSubject) Lte(val time.Time) string {
-	return m.LteFunc(val)
+func (m mockTimestampSubject) Gt(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GtFunc(val))
+}
+func (m mockTimestampSubject) Gte(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GteFunc(val))
+}
+func (m mockTimestampSubject) Lt(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LtFunc(val))
+}
+func (m mockTimestampSubject) Lte(
+	val time.Time,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LteFunc(val))
 }
 
 func Test_TimestampField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockTimestampSubject{}
-	f := NewTimestampField[time.Time, string](subject)
+	f := NewTimestampField(subject)
 	assert.Equal(t, contract.TypeTimestamp, f.Type())
 }
 
@@ -44,7 +62,7 @@ func Test_TimestampField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockTimestampSubject{}
-	f := NewTimestampField[time.Time, string](subject)
+	f := NewTimestampField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"2026-08-08T12:34:56Z\"")
 	assert.NoError(t, err)
@@ -66,7 +84,7 @@ func Test_TimestampField_BuildCondition(t *testing.T) {
 		LtFunc:  func(v time.Time) string { return "lt" },
 		LteFunc: func(v time.Time) string { return "lte" },
 	}
-	f := NewTimestampField[time.Time, string](subject)
+	f := NewTimestampField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"2026-08-08T12:34:56Z\"")
 	assert.NoError(t, err)
@@ -79,7 +97,7 @@ func Test_TimestampField_BuildCondition(t *testing.T) {
 	} {
 		cond, err := f.BuildCondition(op, arg)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, cond)
+		assert.NotEmpty(t, unwrapTagWhere(cond))
 	}
 
 	// Test unsupported operator

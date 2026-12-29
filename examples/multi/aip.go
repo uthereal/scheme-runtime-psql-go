@@ -1,34 +1,20 @@
 package multi
 
 import (
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
 )
 
-// aip160FieldMap maps column names to AIP-160 field evaluators.
-type aip160FieldMap = map[string]contract.Aip160Field[contract.Where]
-
 // GlobalTenantUserAip160Fields defines global search fields for TenantUser.
-var GlobalTenantUserAip160Fields = []contract.Aip160Field[contract.Where]{
-	fields.NewStringField[
-		string,
-		contract.Where,
-	](Schema.Tenant.TenantUser.Email),
+var GlobalTenantUserAip160Fields = []orm.Aip160Field[TenantUser]{
+	fields.NewStringField(Schema.Tenant.TenantUser.Email),
 }
 
 // MapTenantUserColumnToAip160Field maps TenantUser columns to AIP-160
-// fields.
-var MapTenantUserColumnToAip160Field = aip160FieldMap{
-	"id": fields.NewIntegerField[
-		int64,
-		contract.Where,
-	](Schema.Tenant.TenantUser.ID),
-	"email": fields.NewStringField[
-		string,
-		contract.Where,
-	](Schema.Tenant.TenantUser.Email),
-	"status": fields.NewStringEnumField[
-		UserStatus,
-		contract.Where,
-	](Schema.Tenant.TenantUser.Status),
+// fields. Relation fields are registered in relations.go's init after Schema
+// relation structs are populated.
+var MapTenantUserColumnToAip160Field = map[string]orm.Aip160Field[TenantUser]{
+	"id":     fields.NewIntegerField(Schema.Tenant.TenantUser.ID),
+	"email":  fields.NewStringField(Schema.Tenant.TenantUser.Email),
+	"status": fields.NewStringEnumField(Schema.Tenant.TenantUser.Status),
 }

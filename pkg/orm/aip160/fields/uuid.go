@@ -11,38 +11,38 @@ import (
 )
 
 // uuidField represents a filter field for UUID columns.
-type uuidField[T uuid.UUID, R any] struct {
-	subject contract.Aip160UUIDSubject[T, R]
+type uuidField[Model any, T uuid.UUID] struct {
+	subject contract.Aip160UUIDSubject[Model, T]
 }
 
 // NewUUIDField creates a new filter field for UUID columns.
-func NewUUIDField[T uuid.UUID, R any](
-	subject contract.Aip160UUIDSubject[T, R],
-) contract.Aip160Field[R] {
-	return &uuidField[T, R]{subject: subject}
+func NewUUIDField[Model any, T uuid.UUID](
+	subject contract.Aip160UUIDSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &uuidField[Model, T]{subject: subject}
 }
 
 // Type returns the field type.
-func (f *uuidField[T, R]) Type() contract.Aip160FieldType {
+func (f *uuidField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeUUID
 }
 
 // ValidateArg validates that the provided argument can be parsed as a UUID.
-func (f *uuidField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *uuidField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := parseUUID[T](arg)
 	return err
 }
 
 // BuildCondition builds an AIP-160 filter condition for a UUID field.
-func (f *uuidField[T, R]) BuildCondition(
+func (f *uuidField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	parsed, err := parseUUID[T](arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	return buildEqualityCondition(f.subject, op, parsed, "uuid")
 }
 

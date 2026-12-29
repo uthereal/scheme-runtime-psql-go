@@ -13,47 +13,46 @@ import (
 )
 
 // equalitySubject defines equality operations for AIP-160 field builders.
-type equalitySubject[T any, R any] interface {
+type equalitySubject[Model any, T any] interface {
 	// Eq checks if the subject equals val.
-	Eq(val T) R
+	Eq(val T) (cond contract.ModelWhere[Model])
 
 	// Neq checks if the subject does not equal val.
-	Neq(val T) R
+	Neq(val T) (cond contract.ModelWhere[Model])
 }
 
 // orderedSubject defines ordered comparison operations for AIP-160 field
 // builders.
-type orderedSubject[T any, R any] interface {
-	equalitySubject[T, R]
+type orderedSubject[Model any, T any] interface {
+	equalitySubject[Model, T]
 
 	// Gt checks if the subject is greater than val.
-	Gt(val T) R
+	Gt(val T) (cond contract.ModelWhere[Model])
 
 	// Gte checks if the subject is greater than or equal to val.
-	Gte(val T) R
+	Gte(val T) (cond contract.ModelWhere[Model])
 
 	// Lt checks if the subject is less than val.
-	Lt(val T) R
+	Lt(val T) (cond contract.ModelWhere[Model])
 
 	// Lte checks if the subject is less than or equal to val.
-	Lte(val T) R
+	Lte(val T) (cond contract.ModelWhere[Model])
 }
 
 // buildEqualityCondition dispatches = and != operators onto subject.
-func buildEqualityCondition[T any, R any](
-	subject equalitySubject[T, R],
+func buildEqualityCondition[Model any, T any](
+	subject equalitySubject[Model, T],
 	op contract.Aip160Operator,
 	val T,
 	fieldName string,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	switch op {
 	case contract.OpEq:
 		return subject.Eq(val), nil
 	case contract.OpNotEq:
 		return subject.Neq(val), nil
 	default:
-		return zero, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"unsupported operator %q for %s field",
 			op,
 			fieldName,
@@ -62,13 +61,12 @@ func buildEqualityCondition[T any, R any](
 }
 
 // buildOrderedCondition dispatches =, !=, >, >=, <, <= operators onto subject.
-func buildOrderedCondition[T any, R any](
-	subject orderedSubject[T, R],
+func buildOrderedCondition[Model any, T any](
+	subject orderedSubject[Model, T],
 	op contract.Aip160Operator,
 	val T,
 	fieldName string,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	switch op {
 	case contract.OpEq:
 		return subject.Eq(val), nil
@@ -83,7 +81,7 @@ func buildOrderedCondition[T any, R any](
 	case contract.OpLtEq:
 		return subject.Lte(val), nil
 	default:
-		return zero, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"unsupported operator %q for %s field",
 			op,
 			fieldName,

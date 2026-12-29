@@ -108,18 +108,40 @@ var Schema = struct {
 			Posts       relation.HasMany[User, Post, PostMutator]
 			Groups      relation.BelongsToMany[User, Group, GroupMutator]
 		}{
-			ID:    column.NumericColumn[User, int64]{Name: "id"},
-			Email: column.StringColumn[User, string]{Name: "email"},
-			Age:   column.NullableNumericColumn[User, int]{Name: "age"},
-			Tags:  column.ArrayColumn[User, string]{Name: "tags"},
+			ID: column.NumericColumn[User, int64]{
+				Schema: "public",
+				Table:  "users",
+				Name:   "id",
+			},
+			Email: column.StringColumn[User, string]{
+				Schema: "public",
+				Table:  "users",
+				Name:   "email",
+			},
+			Age: column.NullableNumericColumn[User, int]{
+				Schema: "public",
+				Table:  "users",
+				Name:   "age",
+			},
+			Tags: column.ArrayColumn[User, string]{
+				Schema: "public",
+				Table:  "users",
+				Name:   "tags",
+			},
 			Preferences: column.NullableJSONColumn[User, map[string]any]{
-				Name: "preferences",
+				Schema: "public",
+				Table:  "users",
+				Name:   "preferences",
 			},
 			Metadata: column.JSONColumn[User, map[string]string]{
-				Name: "metadata",
+				Schema: "public",
+				Table:  "users",
+				Name:   "metadata",
 			},
 			CreatedAt: column.TimestampColumn[User, time.Time]{
-				Name: "created_at",
+				Schema: "public",
+				Table:  "users",
+				Name:   "created_at",
 			},
 		},
 		Profile: struct {
@@ -130,16 +152,36 @@ var Schema = struct {
 			ActiveDuration column.IntervalColumn[Profile, pgtype.Interval]
 			IsPublic       column.NullableColumn[Profile, bool]
 		}{
-			ID:     column.NumericColumn[Profile, int64]{Name: "id"},
-			UserID: column.NumericColumn[Profile, int64]{Name: "user_id"},
-			Bio:    column.NullableStringColumn[Profile, string]{Name: "bio"},
+			ID: column.NumericColumn[Profile, int64]{
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "id",
+			},
+			UserID: column.NumericColumn[Profile, int64]{
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "user_id",
+			},
+			Bio: column.NullableStringColumn[Profile, string]{
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "bio",
+			},
 			Location: column.NullableGeoColumn[Profile, pgtype.Point]{
-				Name: "location",
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "location",
 			},
 			ActiveDuration: column.IntervalColumn[Profile, pgtype.Interval]{
-				Name: "active_duration",
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "active_duration",
 			},
-			IsPublic: column.NullableColumn[Profile, bool]{Name: "is_public"},
+			IsPublic: column.NullableColumn[Profile, bool]{
+				Schema: "public",
+				Table:  "profiles",
+				Name:   "is_public",
+			},
 		},
 		Post: struct {
 			ID       column.NumericColumn[Post, int64]
@@ -149,11 +191,31 @@ var Schema = struct {
 			Rating   column.DecimalColumn[Post, pgtype.Numeric]
 			Comments relation.HasMany[Post, Comment, CommentMutator]
 		}{
-			ID:      column.NumericColumn[Post, int64]{Name: "id"},
-			UserID:  column.NumericColumn[Post, int64]{Name: "user_id"},
-			Title:   column.StringColumn[Post, string]{Name: "title"},
-			Content: column.StringColumn[Post, string]{Name: "content"},
-			Rating:  column.DecimalColumn[Post, pgtype.Numeric]{Name: "rating"},
+			ID: column.NumericColumn[Post, int64]{
+				Schema: "public",
+				Table:  "posts",
+				Name:   "id",
+			},
+			UserID: column.NumericColumn[Post, int64]{
+				Schema: "public",
+				Table:  "posts",
+				Name:   "user_id",
+			},
+			Title: column.StringColumn[Post, string]{
+				Schema: "public",
+				Table:  "posts",
+				Name:   "title",
+			},
+			Content: column.StringColumn[Post, string]{
+				Schema: "public",
+				Table:  "posts",
+				Name:   "content",
+			},
+			Rating: column.DecimalColumn[Post, pgtype.Numeric]{
+				Schema: "public",
+				Table:  "posts",
+				Name:   "rating",
+			},
 		},
 		Comment: struct {
 			ID     column.NumericColumn[Comment, int64]
@@ -163,17 +225,41 @@ var Schema = struct {
 			Post   relation.BelongsTo[Comment, Post, PostMutator]
 			User   relation.BelongsTo[Comment, User, UserMutator]
 		}{
-			ID:     column.NumericColumn[Comment, int64]{Name: "id"},
-			PostID: column.NumericColumn[Comment, int64]{Name: "post_id"},
-			UserID: column.NumericColumn[Comment, int64]{Name: "user_id"},
-			Text:   column.StringColumn[Comment, string]{Name: "text"},
+			ID: column.NumericColumn[Comment, int64]{
+				Schema: "public",
+				Table:  "comments",
+				Name:   "id",
+			},
+			PostID: column.NumericColumn[Comment, int64]{
+				Schema: "public",
+				Table:  "comments",
+				Name:   "post_id",
+			},
+			UserID: column.NumericColumn[Comment, int64]{
+				Schema: "public",
+				Table:  "comments",
+				Name:   "user_id",
+			},
+			Text: column.StringColumn[Comment, string]{
+				Schema: "public",
+				Table:  "comments",
+				Name:   "text",
+			},
 		},
 		Group: struct {
 			ID   column.UUIDColumn[Group]
 			Name column.StringColumn[Group, string]
 		}{
-			ID:   column.UUIDColumn[Group]{Name: "id"},
-			Name: column.StringColumn[Group, string]{Name: "name"},
+			ID: column.UUIDColumn[Group]{
+				Schema: "public",
+				Table:  "groups",
+				Name:   "id",
+			},
+			Name: column.StringColumn[Group, string]{
+				Schema: "public",
+				Table:  "groups",
+				Name:   "name",
+			},
 		},
 	},
 }

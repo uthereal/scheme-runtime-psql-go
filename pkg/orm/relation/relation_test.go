@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/grammar"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
@@ -78,7 +80,11 @@ func Test_Relation_GetRelationQuery(t *testing.T) {
 		r = r.Customise(nil).Customise(func(
 			qb *orm.QueryBuilder[relChild, relMutator],
 		) *orm.QueryBuilder[relChild, relMutator] {
-			return qb.Where(where.BasicWhere{Column: "name", Operator: "=", Value: "a"})
+			return qb.Where(
+				where.Bind[relChild](
+					where.BasicWhere{Column: "name", Operator: "=", Value: "a"},
+				),
+			)
 		})
 		q := r.GetRelationQuery()
 		require.NotNil(t, q)
@@ -407,4 +413,225 @@ func Test_ToComparableKey_And_DerefValue(t *testing.T) {
 		toComparableKey([]any{"a b", "c"}),
 		toComparableKey([]any{"a", "b c"}),
 	)
+}
+
+func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
+	t.Parallel()
+
+	g := grammar.NewPostgresGrammar()
+
+	parentIDCol := column.NumericColumn[relParent, int64]{
+		Schema: "public",
+		Table:  "parents",
+		Name:   "id",
+	}
+	parentTenantCol := column.NumericColumn[relParent, int64]{
+		Schema: "public",
+		Table:  "parents",
+		Name:   "tenant_id",
+	}
+	parentMeta := contract.TableMetadata[relParent]{
+		SchemaName:     "public",
+		TableName:      "parents",
+		DefaultColumns: []contract.Column[relParent]{parentIDCol},
+	}
+	newParentQB := func() *orm.QueryBuilder[relParent, relMutator] {
+		return orm.NewQueryBuilder[relParent, relMutator](
+			nil, g, parentMeta, nil, nil,
+		)
+	}
+
+	childParentCol := column.NumericColumn[relChild, int64]{
+		Schema: "public",
+		Table:  "children",
+		Name:   "parent_id",
+	}
+	childTenantCol := column.NumericColumn[relChild, int64]{
+		Schema: "public",
+		Table:  "children",
+		Name:   "tenant_id",
+	}
+	childNameCol := column.StringColumn[relChild, string]{
+		Schema: "public",
+		Table:  "children",
+		Name:   "name",
+	}
+
+	rel := Relation[relParent, relChild, relMutator]{
+		LocalKeyColumns:   []contract.Column[relParent]{parentIDCol},
+		ForeignKeyColumns: []contract.Column[relChild]{childParentCol},
+		ChildQueryFactory: newChildQB,
+	}
+
+	t.Run("Exists and NotExists compile correlated SQL", func(t *testing.T) {
+		t.Parallel()
+
+		sqlExists, args := g.CompileSelect(newParentQB().Where(rel.Exists()))
+		assert.Equal(
+			t,
+			`SELECT "id" FROM "public"."parents" `+
+				`WHERE EXISTS (SELECT * FROM "public"."children" `+
+				`WHERE "public"."children"."parent_id" = "public"."parents"."id")`,
+			sqlExists,
+		)
+		assert.Empty(t, args)
+
+		sqlNotExists, _ := g.CompileSelect(newParentQB().Where(rel.NotExists()))
+		assert.Equal(
+			t,
+			`SELECT "id" FROM "public"."parents" `+
+				`WHERE NOT EXISTS (SELECT * FROM "public"."children" `+
+				`WHERE "public"."children"."parent_id" = "public"."parents"."id")`,
+			sqlNotExists,
+		)
+	})
+
+	t.Run("NestedWhere precedence guard wraps multi-clause OR customizers", func(t *testing.T) {
+		t.Parallel()
+
+		withOr := rel.Customise(func(
+			qb *orm.QueryBuilder[relChild, relMutator],
+		) *orm.QueryBuilder[relChild, relMutator] {
+			return qb.
+				Where(childNameCol.Eq("alpha")).
+				Where(where.Bind[relChild](
+					childNameCol.Eq("beta").WhereClause().WithBoolean(
+						contract.BoolOr,
+					),
+				))
+		})
+
+		gotSQL, gotArgs := g.CompileSelect(newParentQB().Where(withOr.Exists()))
+		assert.Equal(
+			t,
+			`SELECT "id" FROM "public"."parents" `+
+				`WHERE EXISTS (SELECT * FROM "public"."children" `+
+				`WHERE ("name" = $1 OR "name" = $2) `+
+				`AND "public"."children"."parent_id" = "public"."parents"."id")`,
+			gotSQL,
+		)
+		assert.Equal(t, []any{"alpha", "beta"}, gotArgs)
+	})
+
+	t.Run("Composite keys and AIP-160 NewRelationField", func(t *testing.T) {
+		t.Parallel()
+
+		compRel := Relation[relParent, relChild, relMutator]{
+			LocalKeyColumns: []contract.Column[relParent]{
+				parentIDCol, parentTenantCol,
+			},
+			ForeignKeyColumns: []contract.Column[relChild]{
+				childParentCol, childTenantCol,
+			},
+			ChildQueryFactory: newChildQB,
+		}
+
+		fieldMap := map[string]orm.Aip160Field[relParent]{
+			"child_name": fields.NewRelationField(
+				compRel, fields.NewStringField(childNameCol),
+			),
+		}
+		qb, err := newParentQB().WhereAip160(
+			`child_name = "alpha"`, nil, fieldMap,
+		)
+		require.NoError(t, err)
+
+		gotSQL, gotArgs := g.CompileSelect(qb)
+		assert.Equal(
+			t,
+			`SELECT "id" FROM "public"."parents" `+
+				`WHERE EXISTS (SELECT * FROM "public"."children" `+
+				`WHERE "name" = $1 `+
+				`AND "public"."children"."parent_id" = "public"."parents"."id" `+
+				`AND "public"."children"."tenant_id" = "public"."parents"."tenant_id")`,
+			gotSQL,
+		)
+		assert.Equal(t, []any{"alpha"}, gotArgs)
+	})
+
+	t.Run("Order and OrderFunc with OrderByAip132", func(t *testing.T) {
+		t.Parallel()
+
+		qb, err := newParentQB().OrderByAip132(
+			"child_name desc",
+			map[string]orm.OrderFunc[relParent]{
+				"child_name": rel.Where(childTenantCol.Eq(7)).OrderFunc(
+					childNameCol,
+				),
+			},
+		)
+		require.NoError(t, err)
+
+		gotSQL, gotArgs := g.CompileSelect(qb)
+		assert.Equal(
+			t,
+			`SELECT "id" FROM "public"."parents" `+
+				`ORDER BY (SELECT "public"."children"."name" `+
+				`FROM "public"."children" `+
+				`WHERE "tenant_id" = $1 `+
+				`AND "public"."children"."parent_id" = "public"."parents"."id" `+
+				`LIMIT 1) DESC`,
+			gotSQL,
+		)
+		assert.Equal(t, []any{int64(7)}, gotArgs)
+	})
+
+	t.Run("Self-referential relation aliases inner table as __scheme_rel", func(t *testing.T) {
+		t.Parallel()
+
+		selfIDCol := column.NumericColumn[relChild, int64]{
+			Schema: "public",
+			Table:  "children",
+			Name:   "id",
+		}
+		selfRel := Relation[relChild, relChild, relMutator]{
+			LocalKeyColumns:   []contract.Column[relChild]{selfIDCol},
+			ForeignKeyColumns: []contract.Column[relChild]{childParentCol},
+			ChildQueryFactory: newChildQB,
+		}
+
+		outerQB := newChildQB(nil).
+			Where(selfRel.WhereChildExists(childNameCol.Eq("leaf"))).
+			OrderBy(selfRel.Order(childNameCol, orm.SortAsc))
+
+		gotSQL, gotArgs := g.CompileSelect(outerQB)
+		assert.Equal(
+			t,
+			`SELECT "id", "parent_id", "tenant_id", "name" `+
+				`FROM "public"."children" `+
+				`WHERE EXISTS (SELECT * FROM "public"."children" AS "__scheme_rel" `+
+				`WHERE "name" = $1 `+
+				`AND "__scheme_rel"."parent_id" = "public"."children"."id") `+
+				`ORDER BY (SELECT "__scheme_rel"."name" `+
+				`FROM "public"."children" AS "__scheme_rel" `+
+				`WHERE "__scheme_rel"."parent_id" = "public"."children"."id" `+
+				`LIMIT 1) ASC`,
+			gotSQL,
+		)
+		assert.Equal(t, []any{"leaf"}, gotArgs)
+	})
+
+	t.Run("CorrelatedQueryState passthrough methods and incomplete relation", func(t *testing.T) {
+		t.Parallel()
+
+		emptyRel := Relation[relParent, relChild, relMutator]{}
+		assert.Nil(
+			t,
+			emptyRel.Exists().WhereClause().(where.ExistsWhere).GetQuery(),
+		)
+
+		state := rel.buildCorrelatedState(
+			[]contract.Column[relChild]{childNameCol}, true, false,
+		)
+		require.NotNil(t, state)
+		assert.Equal(
+			t,
+			[]string{"id", "parent_id", "tenant_id", "name"},
+			state.GetDefaultColumns(),
+		)
+		assert.Nil(t, state.GetOnConflict())
+		cast, _, isArr := state.GetColumnCastAndTypedSlice("id", []any{int64(1)})
+		assert.Equal(t, "::bigint[]", cast)
+		assert.False(t, isArr)
+	})
 }

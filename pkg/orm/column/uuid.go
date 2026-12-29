@@ -53,25 +53,25 @@ func (c UUIDColumn[Model]) ToTypedSlice(slice []any) any {
 }
 
 // Gt returns a greater-than comparison condition (e.g., column > value).
-func (c UUIDColumn[Model]) Gt(val uuid.UUID) contract.Where {
-	return basicWhere(c.Name, contract.OpGreaterThan, val)
+func (c UUIDColumn[Model]) Gt(val uuid.UUID) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpGreaterThan, val)
 }
 
 // Gte returns a greater-than-or-equal-to comparison condition
 // (e.g., column >= value).
-func (c UUIDColumn[Model]) Gte(val uuid.UUID) contract.Where {
-	return basicWhere(c.Name, contract.OpGreaterThanOrEqual, val)
+func (c UUIDColumn[Model]) Gte(val uuid.UUID) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpGreaterThanOrEqual, val)
 }
 
 // Lt returns a less-than comparison condition (e.g., column < value).
-func (c UUIDColumn[Model]) Lt(val uuid.UUID) contract.Where {
-	return basicWhere(c.Name, contract.OpLessThan, val)
+func (c UUIDColumn[Model]) Lt(val uuid.UUID) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpLessThan, val)
 }
 
 // Lte returns a less-than-or-equal-to comparison condition
 // (e.g., column <= value).
-func (c UUIDColumn[Model]) Lte(val uuid.UUID) contract.Where {
-	return basicWhere(c.Name, contract.OpLessThanOrEqual, val)
+func (c UUIDColumn[Model]) Lte(val uuid.UUID) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpLessThanOrEqual, val)
 }
 
 // parseUUIDValue parses a uuid.UUID from a value, pointer, string, or

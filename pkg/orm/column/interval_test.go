@@ -22,7 +22,7 @@ func Test_IntervalColumn_Comparisons(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		cond   contract.Where
+		cond   contract.ModelWhere[any]
 		wantOp contract.ComparisonOperator
 	}{
 		{name: "Gt", cond: c.Gt(val), wantOp: contract.OpGreaterThan},
@@ -35,7 +35,7 @@ func Test_IntervalColumn_Comparisons(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			bw, ok := tt.cond.(where.BasicWhere)
+			bw, ok := tt.cond.WhereClause().(where.BasicWhere)
 			require.True(t, ok)
 			assert.Equal(t, "duration", bw.Column)
 			assert.Equal(t, tt.wantOp, bw.Operator)
@@ -54,53 +54,57 @@ func Test_NullableIntervalColumn(t *testing.T) {
 	}
 	val := pgtype.Interval{Days: 2, Valid: true}
 
-	assert.Equal(t, nullWhere("duration", false), c.IsNull())
-	assert.Equal(t, nullWhere("duration", true), c.IsNotNull())
-	assert.Equal(t, basicWhere("duration", contract.OpEqual, val), c.EqPtr(&val))
+	assert.Equal(t, nullWhere[any]("duration", false), c.IsNull())
+	assert.Equal(t, nullWhere[any]("duration", true), c.IsNotNull())
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpNotEqual, val),
+		basicWhere[any]("duration", contract.OpEqual, val),
+		c.EqPtr(&val),
+	)
+	assert.Equal(
+		t,
+		basicWhere[any]("duration", contract.OpNotEqual, val),
 		c.NeqPtr(&val),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpGreaterThan, val),
+		basicWhere[any]("duration", contract.OpGreaterThan, val),
 		c.GtPtr(&val),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpGreaterThanOrEqual, val),
+		basicWhere[any]("duration", contract.OpGreaterThanOrEqual, val),
 		c.GtePtr(&val),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpLessThan, val),
+		basicWhere[any]("duration", contract.OpLessThan, val),
 		c.LtPtr(&val),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpLessThanOrEqual, val),
+		basicWhere[any]("duration", contract.OpLessThanOrEqual, val),
 		c.LtePtr(&val),
 	)
 
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpGreaterThan, nil),
+		basicWhere[any]("duration", contract.OpGreaterThan, nil),
 		c.GtPtr(nil),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpGreaterThanOrEqual, nil),
+		basicWhere[any]("duration", contract.OpGreaterThanOrEqual, nil),
 		c.GtePtr(nil),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpLessThan, nil),
+		basicWhere[any]("duration", contract.OpLessThan, nil),
 		c.LtPtr(nil),
 	)
 	assert.Equal(
 		t,
-		basicWhere("duration", contract.OpLessThanOrEqual, nil),
+		basicWhere[any]("duration", contract.OpLessThanOrEqual, nil),
 		c.LtePtr(nil),
 	)
 
@@ -111,7 +115,7 @@ func Test_NullableIntervalColumn(t *testing.T) {
 			Direction: contract.SortAsc,
 			Nulls:     contract.NullsFirst,
 		},
-		c.AscNullsFirst(),
+		c.AscNullsFirst().OrderClause(),
 	)
 	assert.Equal(
 		t,
@@ -120,7 +124,7 @@ func Test_NullableIntervalColumn(t *testing.T) {
 			Direction: contract.SortAsc,
 			Nulls:     contract.NullsLast,
 		},
-		c.AscNullsLast(),
+		c.AscNullsLast().OrderClause(),
 	)
 	assert.Equal(
 		t,
@@ -129,7 +133,7 @@ func Test_NullableIntervalColumn(t *testing.T) {
 			Direction: contract.SortDesc,
 			Nulls:     contract.NullsFirst,
 		},
-		c.DescNullsFirst(),
+		c.DescNullsFirst().OrderClause(),
 	)
 	assert.Equal(
 		t,
@@ -138,6 +142,6 @@ func Test_NullableIntervalColumn(t *testing.T) {
 			Direction: contract.SortDesc,
 			Nulls:     contract.NullsLast,
 		},
-		c.DescNullsLast(),
+		c.DescNullsLast().OrderClause(),
 	)
 }

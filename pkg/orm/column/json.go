@@ -35,26 +35,32 @@ func (c JSONColumn[Model, Type]) PostgresCast() string {
 
 // Contains returns a condition checking if the JSON document contains
 // the specified payload.
-func (c JSONColumn[Model, Type]) Contains(val any) contract.Where {
-	return basicWhere(c.Name, contract.OpJsonContains, val)
+func (c JSONColumn[Model, Type]) Contains(
+	val any,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpJsonContains, val)
 }
 
 // HasKey returns a condition checking if the JSON document contains
 // the specified top-level key.
-func (c JSONColumn[Model, Type]) HasKey(key string) contract.Where {
-	return basicWhere(c.Name, contract.OpJsonKeyExist, key)
+func (c JSONColumn[Model, Type]) HasKey(
+	key string,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpJsonKeyExist, key)
 }
 
 // KeyEq returns a condition checking if a specific nested JSON key
 // equals the given value.
-func (c JSONColumn[Model, Type]) KeyEq(key string, val any) contract.Where {
-	return where.JsonWhere{
+func (c JSONColumn[Model, Type]) KeyEq(
+	key string, val any,
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.JsonWhere{
 		Column:   c.Name,
 		Key:      key,
 		Operator: contract.OpEqual,
 		Value:    val,
 		Boolean:  contract.BoolAnd,
-	}
+	})
 }
 
 // isNilJSONValue reports whether v is nil or a typed-nil pointer.

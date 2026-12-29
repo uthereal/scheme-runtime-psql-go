@@ -11,26 +11,26 @@ import (
 )
 
 // stringEnumField is a filter field for string-based enums.
-type stringEnumField[T ~string, R any] struct {
-	subject         contract.Aip160EnumSubject[T, R]
+type stringEnumField[Model any, T ~string] struct {
+	subject         contract.Aip160EnumSubject[Model, T]
 	mapInputToValue map[string]T
 	mapped          bool
 }
 
 // NewStringEnumField creates a new filter field for string-based enums.
-func NewStringEnumField[T ~string, R any](
-	subject contract.Aip160EnumSubject[T, R],
-) contract.Aip160Field[R] {
-	return &stringEnumField[T, R]{subject: subject}
+func NewStringEnumField[Model any, T ~string](
+	subject contract.Aip160EnumSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &stringEnumField[Model, T]{subject: subject}
 }
 
 // NewMappedStringEnumField creates a filter field for string-based enums that
 // validates input values against mapInputToValue and maps them to T.
-func NewMappedStringEnumField[T ~string, R any](
-	subject contract.Aip160EnumSubject[T, R],
+func NewMappedStringEnumField[Model any, T ~string](
+	subject contract.Aip160EnumSubject[Model, T],
 	mapInputToValue map[string]T,
-) contract.Aip160Field[R] {
-	return &stringEnumField[T, R]{
+) contract.Aip160Field[Model] {
+	return &stringEnumField[Model, T]{
 		subject:         subject,
 		mapInputToValue: maps.Clone(mapInputToValue),
 		mapped:          true,
@@ -38,12 +38,12 @@ func NewMappedStringEnumField[T ~string, R any](
 }
 
 // Type returns the AIP-160 field type for this field.
-func (f *stringEnumField[T, R]) Type() contract.Aip160FieldType {
+func (f *stringEnumField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeEnum
 }
 
 // resolve coerces arg to a string and maps it when allowlist mapping is set.
-func (f *stringEnumField[T, R]) resolve(arg *luciaip160.Arg) (T, error) {
+func (f *stringEnumField[Model, T]) resolve(arg *luciaip160.Arg) (T, error) {
 	val, err := ormaip160.CoerceArgToStringConstant(arg)
 	if err != nil {
 		return "", err
@@ -59,20 +59,20 @@ func (f *stringEnumField[T, R]) resolve(arg *luciaip160.Arg) (T, error) {
 }
 
 // ValidateArg validates whether the provided argument is a valid enum value.
-func (f *stringEnumField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *stringEnumField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := f.resolve(arg)
 	return err
 }
 
 // BuildCondition builds the query condition for the string enum field.
-func (f *stringEnumField[T, R]) BuildCondition(
+func (f *stringEnumField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	val, err := f.resolve(arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	return buildEqualityCondition(f.subject, op, val, "string enum")
 }

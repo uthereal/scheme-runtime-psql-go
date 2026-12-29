@@ -24,54 +24,54 @@ func Test_Column_Methods(t *testing.T) {
 	assert.False(t, c.IsArray())
 	assert.Equal(t, "", c.BindType())
 
-	asc, ok := c.Asc().(order.ColumnOrder)
+	asc, ok := c.Asc().OrderClause().(order.ColumnOrder)
 	require.True(t, ok)
 	assert.Equal(t, "id", asc.Column)
 	assert.Equal(t, contract.SortAsc, asc.Direction)
 
-	desc, ok := c.Desc().(order.ColumnOrder)
+	desc, ok := c.Desc().OrderClause().(order.ColumnOrder)
 	require.True(t, ok)
 	assert.Equal(t, "id", desc.Column)
 	assert.Equal(t, contract.SortDesc, desc.Direction)
 
-	eq, ok := c.Eq("foo").(where.BasicWhere)
+	eq, ok := c.Eq("foo").WhereClause().(where.BasicWhere)
 	require.True(t, ok)
 	assert.Equal(t, contract.OpEqual, eq.Operator)
 	assert.Equal(t, "foo", eq.Value)
 
-	neq, ok := c.Neq("foo").(where.BasicWhere)
+	neq, ok := c.Neq("foo").WhereClause().(where.BasicWhere)
 	require.True(t, ok)
 	assert.Equal(t, contract.OpNotEqual, neq.Operator)
 	assert.Equal(t, "foo", neq.Value)
 
-	inW, ok := c.In("foo", "bar").(where.InWhere)
+	inW, ok := c.In("foo", "bar").WhereClause().(where.InWhere)
 	require.True(t, ok)
 	assert.False(t, inW.Not)
 	assert.Equal(t, []any{"foo", "bar"}, inW.Values)
 
-	notInW, ok := c.NotIn("foo", "bar").(where.InWhere)
+	notInW, ok := c.NotIn("foo", "bar").WhereClause().(where.InWhere)
 	require.True(t, ok)
 	assert.True(t, notInW.Not)
 	assert.Equal(t, []any{"foo", "bar"}, notInW.Values)
 
-	q := mockQueryStateProvider{}
-	inQ, ok := c.InQuery(q).(where.SubQueryWhere)
+	q := mockQueryStateProvider[string]{}
+	inQ, ok := c.InQuery(q).WhereClause().(where.SubQueryWhere)
 	require.True(t, ok)
 	assert.Equal(t, contract.OpIn, inQ.Operator)
 	assert.Equal(t, q, inQ.Query)
 
-	notInQ, ok := c.NotInQuery(q).(where.SubQueryWhere)
+	notInQ, ok := c.NotInQuery(q).WhereClause().(where.SubQueryWhere)
 	require.True(t, ok)
 	assert.Equal(t, contract.OpNotIn, notInQ.Operator)
 	assert.Equal(t, q, notInQ.Query)
 
-	between, ok := c.Between("a", "z").(where.BetweenWhere)
+	between, ok := c.Between("a", "z").WhereClause().(where.BetweenWhere)
 	require.True(t, ok)
 	assert.False(t, between.Not)
 	assert.Equal(t, "a", between.Min)
 	assert.Equal(t, "z", between.Max)
 
-	notBetween, ok := c.NotBetween("a", "z").(where.BetweenWhere)
+	notBetween, ok := c.NotBetween("a", "z").WhereClause().(where.BetweenWhere)
 	require.True(t, ok)
 	assert.True(t, notBetween.Not)
 	assert.Equal(t, "a", notBetween.Min)
@@ -246,25 +246,43 @@ func Test_Column_QualifiedAndComparisons(t *testing.T) {
 		t, "gateway_global.items.name_translation_id",
 		right.QualifiedColumnName(),
 	)
+	assert.Equal(
+		t,
+		"items.id",
+		Column[any, int64]{Table: "items", Name: "id"}.QualifiedColumnName(),
+	)
+	assert.Equal(
+		t,
+		"id",
+		Column[any, int64]{Name: "id"}.QualifiedColumnName(),
+	)
 
 	tests := []struct {
 		name string
-		got  contract.Where
+		got  contract.ModelWhere[any]
 		op   contract.ComparisonOperator
 	}{
 		{name: "EqColumn", got: left.EqColumn(right), op: contract.OpEqual},
 		{name: "NeqColumn", got: left.NeqColumn(right), op: contract.OpNotEqual},
 		{name: "GtColumn", got: left.GtColumn(right), op: contract.OpGreaterThan},
-		{name: "GteColumn", got: left.GteColumn(right), op: contract.OpGreaterThanOrEqual},
+		{
+			name: "GteColumn",
+			got:  left.GteColumn(right),
+			op:   contract.OpGreaterThanOrEqual,
+		},
 		{name: "LtColumn", got: left.LtColumn(right), op: contract.OpLessThan},
-		{name: "LteColumn", got: left.LteColumn(right), op: contract.OpLessThanOrEqual},
+		{
+			name: "LteColumn",
+			got:  left.LteColumn(right),
+			op:   contract.OpLessThanOrEqual,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cw, ok := tt.got.(where.ColumnWhere)
+			cw, ok := tt.got.WhereClause().(where.ColumnWhere)
 			assert.True(t, ok)
 			assert.Equal(t, "gateway_global.translations.id", cw.First)
 			assert.Equal(t, tt.op, cw.Operator)
@@ -276,11 +294,14 @@ func Test_Column_QualifiedAndComparisons(t *testing.T) {
 	assert.Equal(
 		t,
 		order.ColumnOrder{Column: "id", Direction: contract.SortAsc},
-		left.Order(contract.SortAsc),
+		left.Order(contract.SortAsc).OrderClause(),
 	)
 	assert.Equal(
 		t,
-		order.ColumnOrder{Column: "name_translation_id", Direction: contract.SortDesc},
-		right.Order(contract.SortDesc),
+		order.ColumnOrder{
+			Column:    "name_translation_id",
+			Direction: contract.SortDesc,
+		},
+		right.Order(contract.SortDesc).OrderClause(),
 	)
 }

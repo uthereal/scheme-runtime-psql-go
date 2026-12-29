@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,8 +16,23 @@ import (
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
+
+// selfRelationAlias aliases the inner table in self-referential subqueries.
+const selfRelationAlias = "__scheme_rel"
+
+// correlatedQueryState wraps a child QueryStateProvider with correlation
+// predicates and an optional FROM table alias.
+type correlatedQueryState struct {
+	base            contract.QueryStateProvider
+	alias           string
+	selectedColumns []string
+	wheres          []contract.Where
+	includeOrders   bool
+	forceLimitOne   bool
+}
 
 // nestedQueryState provides a minimal QueryStateProvider implementation
 // for compiling nested relationship conditions.
@@ -34,6 +50,9 @@ type Relation[
 ] struct {
 	// QueryBuilder is an optional preconfigured child query builder.
 	QueryBuilder *orm.QueryBuilder[ChildModel, ChildModelMutator]
+	// LocalKeyColumns lists the parent table's local key columns paired
+	// positionally with ForeignKeyColumns.
+	LocalKeyColumns []contract.Column[ParentModel]
 	// ForeignKeyColumns lists the child table's foreign key columns.
 	ForeignKeyColumns []contract.Column[ChildModel]
 	// ChildQueryFactory constructs a child QueryBuilder bound to db.
@@ -50,6 +69,92 @@ type Relation[
 	Customizers []func(
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
+}
+
+// GetTableAlias returns the optional SQL alias for correlated subqueries.
+func (c correlatedQueryState) GetTableAlias() string {
+	return c.alias
+}
+
+// GetSchemaName returns the child schema name.
+func (c correlatedQueryState) GetSchemaName() string {
+	return c.base.GetSchemaName()
+}
+
+// GetTableName returns the child table name.
+func (c correlatedQueryState) GetTableName() string {
+	return c.base.GetTableName()
+}
+
+// GetDefaultColumns returns the child default columns.
+func (c correlatedQueryState) GetDefaultColumns() []string {
+	return c.base.GetDefaultColumns()
+}
+
+// GetSelectedColumns returns the correlated projection columns.
+func (c correlatedQueryState) GetSelectedColumns() []string {
+	return c.selectedColumns
+}
+
+// IsDistinct reports whether the child query is distinct.
+func (c correlatedQueryState) IsDistinct() bool {
+	return c.base.IsDistinct()
+}
+
+// GetAggregate returns the child aggregate state.
+func (c correlatedQueryState) GetAggregate() *contract.AggregateState {
+	return c.base.GetAggregate()
+}
+
+// GetWheres returns the merged customizer and correlation predicates.
+func (c correlatedQueryState) GetWheres() []contract.Where {
+	return c.wheres
+}
+
+// GetOrders returns child order clauses when enabled for scalar subqueries.
+func (c correlatedQueryState) GetOrders() []contract.Order {
+	if !c.includeOrders {
+		return nil
+	}
+
+	return c.base.GetOrders()
+}
+
+// GetGroups returns the child GROUP BY columns.
+func (c correlatedQueryState) GetGroups() []string {
+	return c.base.GetGroups()
+}
+
+// GetHavings returns the child HAVING clauses.
+func (c correlatedQueryState) GetHavings() []contract.Where {
+	return c.base.GetHavings()
+}
+
+// GetLimit returns LIMIT 1 for scalar ordering subqueries or the child limit.
+func (c correlatedQueryState) GetLimit() (uint64, bool) {
+	if c.forceLimitOne {
+		return 1, true
+	}
+
+	return c.base.GetLimit()
+}
+
+// GetOffset returns the child OFFSET value.
+func (c correlatedQueryState) GetOffset() (uint64, bool) {
+	return c.base.GetOffset()
+}
+
+// GetColumnCastAndTypedSlice delegates column cast metadata to base.
+func (c correlatedQueryState) GetColumnCastAndTypedSlice(
+	colName string,
+	slice []any,
+) (cast string, typed any, isArray bool) {
+	return c.base.GetColumnCastAndTypedSlice(colName, slice)
+}
+
+// GetOnConflict returns nil for correlated subqueries.
+func (c correlatedQueryState) GetOnConflict() *contract.OnConflictClause {
+	return nil
 }
 
 // GetSchemaName returns the schema name for nested query state.
@@ -140,6 +245,158 @@ func (r Relation[
 	}
 	r.Customizers = append(slices.Clone(r.Customizers), customizer)
 	return r
+}
+
+// Where appends a ChildModel-bound filter to a cloned copy of the relation.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) Where(
+	w contract.ModelWhere[ChildModel],
+) Relation[ParentModel, ChildModel, ChildModelMutator] {
+	return r.Customise(func(
+		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
+	) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
+		return qb.Where(w)
+	})
+}
+
+// Exists returns a correlated EXISTS predicate on ParentModel.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) Exists() contract.ModelWhere[ParentModel] {
+	return where.Bind[ParentModel](where.ExistsWhere{
+		Query:   r.buildCorrelatedState(nil, false, false),
+		Not:     false,
+		Boolean: contract.BoolAnd,
+	})
+}
+
+// NotExists returns a correlated NOT EXISTS predicate on ParentModel.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) NotExists() contract.ModelWhere[ParentModel] {
+	return where.Bind[ParentModel](where.ExistsWhere{
+		Query:   r.buildCorrelatedState(nil, false, false),
+		Not:     true,
+		Boolean: contract.BoolAnd,
+	})
+}
+
+// WhereChildExists returns a correlated EXISTS predicate on ParentModel
+// requiring at least one related ChildModel matching w.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) WhereChildExists(
+	w contract.ModelWhere[ChildModel],
+) contract.ModelWhere[ParentModel] {
+	return r.Where(w).Exists()
+}
+
+// Order returns a correlated scalar subquery ORDER BY clause on ParentModel
+// sorting by col on ChildModel in direction dir.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) Order(
+	col contract.Column[ChildModel],
+	dir contract.SortDirection,
+) contract.ModelOrder[ParentModel] {
+	return order.Bind[ParentModel](order.SubQueryOrder{
+		Query: r.buildCorrelatedState(
+			[]contract.Column[ChildModel]{col}, true, true,
+		),
+		Direction: dir,
+	})
+}
+
+// OrderFunc returns an orm.OrderFunc[ParentModel] sorting by col on ChildModel.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) OrderFunc(
+	col contract.Column[ChildModel],
+) orm.OrderFunc[ParentModel] {
+	return func(dir orm.SortDirection) contract.ModelOrder[ParentModel] {
+		return r.Order(col, dir)
+	}
+}
+
+// buildCorrelatedState constructs the correlated child QueryStateProvider for
+// EXISTS, NOT EXISTS, and scalar ORDER BY subqueries.
+func (r Relation[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) buildCorrelatedState(
+	selectCols []contract.Column[ChildModel],
+	includeOrders bool,
+	forceLimitOne bool,
+) contract.QueryStateProvider {
+	qb := r.resolveQuery(nil)
+	if qb == nil ||
+		len(r.LocalKeyColumns) == 0 ||
+		len(r.LocalKeyColumns) != len(r.ForeignKeyColumns) {
+		return nil
+	}
+
+	parentSchema, parentTable := splitColumnQualifier(
+		r.LocalKeyColumns[0], r.LocalKeyColumns[0].ColumnName(),
+	)
+	childSchema := qb.GetSchemaName()
+	childTable := qb.GetTableName()
+	if childTable == "" {
+		childSchema, childTable = splitColumnQualifier(
+			r.ForeignKeyColumns[0], r.ForeignKeyColumns[0].ColumnName(),
+		)
+	}
+
+	var alias string
+	if childTable != "" &&
+		childSchema == parentSchema &&
+		childTable == parentTable {
+		alias = selfRelationAlias
+	}
+
+	correlations := make([]contract.Where, len(r.ForeignKeyColumns))
+	for i, fkCol := range r.ForeignKeyColumns {
+		localCol := r.LocalKeyColumns[i]
+		childRef := qualifyChildColumn(alias, childSchema, childTable, fkCol)
+		correlations[i] = where.ColumnWhere{
+			First:    childRef,
+			Operator: contract.OpEqual,
+			Second:   localCol.QualifiedColumnName(),
+			Boolean:  contract.BoolAnd,
+		}
+	}
+
+	var projected []string
+	if len(selectCols) > 0 {
+		projected = make([]string, len(selectCols))
+		for i, col := range selectCols {
+			projected[i] = qualifyChildColumn(
+				alias, childSchema, childTable, col,
+			)
+		}
+	}
+
+	return correlatedQueryState{
+		base:            qb,
+		alias:           alias,
+		selectedColumns: projected,
+		wheres:          mergeCorrelatedWheres(qb.GetWheres(), correlations),
+		includeOrders:   includeOrders,
+		forceLimitOne:   forceLimitOne,
+	}
 }
 
 // resolveQuery builds a cloned child QueryBuilder and applies customizers.
@@ -238,11 +495,11 @@ func (r Relation[
 	}
 
 	if len(r.ForeignKeyColumns) == 1 {
-		qb.Where(where.InWhere{
+		qb.Where(where.Bind[ChildModel](where.InWhere{
 			Column:  r.ForeignKeyColumns[0].ColumnName(),
 			Values:  localKeys,
 			Boolean: contract.BoolAnd,
-		})
+		}))
 	} else {
 		compositeWheres := make([]contract.Where, 0, len(localKeys))
 		for _, key := range localKeys {
@@ -270,10 +527,10 @@ func (r Relation[
 			}
 			return nil
 		}
-		qb.Where(where.NestedWhere{
+		qb.Where(where.Bind[ChildModel](where.NestedWhere{
 			Query:   nestedQueryState{wheres: compositeWheres},
 			Boolean: contract.BoolAnd,
-		})
+		}))
 	}
 
 	children, err := qb.Get(ctx)
@@ -303,6 +560,88 @@ func (r Relation[
 	}
 
 	return nil
+}
+
+// splitColumnQualifier extracts the schema and table qualifier from col.
+func splitColumnQualifier(
+	col contract.QualifiedColumn,
+	colName string,
+) (schema string, table string) {
+	qualified := col.QualifiedColumnName()
+	if qualified == "" || qualified == colName {
+		return "", ""
+	}
+
+	prefix := strings.TrimSuffix(qualified, "."+colName)
+	s, t, hasDot := strings.Cut(prefix, ".")
+	if hasDot {
+		return s, t
+	}
+
+	return "", prefix
+}
+
+// qualifyChildColumn qualifies col with alias when set, or with childSchema
+// and childTable when col does not already carry a table qualifier.
+func qualifyChildColumn(
+	alias string,
+	childSchema string,
+	childTable string,
+	col interface {
+		ColumnName() string
+		QualifiedColumnName() string
+	},
+) string {
+	colName := col.ColumnName()
+	if alias != "" {
+		return alias + "." + colName
+	}
+
+	qualified := col.QualifiedColumnName()
+	if qualified != colName {
+		return qualified
+	}
+
+	return qualifyTableColumn(childSchema, childTable, colName)
+}
+
+// qualifyTableColumn qualifies colName with optional schema and table names.
+func qualifyTableColumn(
+	schema string, table string, colName string,
+) string {
+	if table == "" {
+		return colName
+	}
+
+	if schema == "" {
+		return table + "." + colName
+	}
+
+	return schema + "." + table + "." + colName
+}
+
+// mergeCorrelatedWheres wraps customizer wheres in a NestedWhere when needed
+// so OR clauses cannot break correlation AND predicates.
+func mergeCorrelatedWheres(
+	existing []contract.Where,
+	correlations []contract.Where,
+) []contract.Where {
+	if len(existing) == 0 {
+		return correlations
+	}
+
+	_, isRaw := existing[0].(contract.RawWhere)
+	if len(existing) == 1 && !isRaw {
+		first := existing[0].WithBoolean(contract.BoolAnd)
+		return append([]contract.Where{first}, correlations...)
+	}
+
+	nested := where.NestedWhere{
+		Query:   nestedQueryState{wheres: slices.Clone(existing)},
+		Boolean: contract.BoolAnd,
+	}
+
+	return append([]contract.Where{nested}, correlations...)
 }
 
 // toComparableKey converts a scalar or composite key into a comparable map

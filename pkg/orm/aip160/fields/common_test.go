@@ -6,7 +6,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.chromium.org/luci/common/data/aip160"
+
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
+
+// wrapTagWhere wraps a test tag string in a ModelWhere[string] node.
+func wrapTagWhere(tag string) contract.ModelWhere[string] {
+	return where.Bind[string](where.RawWhere{Sql: tag})
+}
+
+// unwrapTagWhere extracts the test tag string from a ModelWhere[string] node.
+func unwrapTagWhere(w contract.ModelWhere[string]) string {
+	raw, ok := w.WhereClause().(contract.RawWhere)
+	if !ok {
+		return ""
+	}
+	return raw.GetSql()
+}
 
 func Test_ParseTypedInt_Bounds(t *testing.T) {
 	t.Parallel()

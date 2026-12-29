@@ -17,21 +17,25 @@ type mockStringSubject struct {
 }
 
 // Eq delegates to EqFunc.
-func (m mockStringSubject) Eq(val string) string { return m.EqFunc(val) }
+func (m mockStringSubject) Eq(val string) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
+}
 
 // Neq delegates to NeqFunc.
-func (m mockStringSubject) Neq(val string) string { return m.NeqFunc(val) }
+func (m mockStringSubject) Neq(val string) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
+}
 
 // ContainsFold delegates to ContainsFoldFunc.
-func (m mockStringSubject) ContainsFold(val string) string {
-	return m.ContainsFoldFunc(val)
+func (m mockStringSubject) ContainsFold(val string) contract.ModelWhere[string] {
+	return wrapTagWhere(m.ContainsFoldFunc(val))
 }
 
 func Test_StringField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockStringSubject{}
-	f := NewStringField[string, string](subject)
+	f := NewStringField(subject)
 	assert.Equal(t, contract.TypeString, f.Type())
 }
 
@@ -39,7 +43,7 @@ func Test_StringField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockStringSubject{}
-	f := NewStringField[string, string](subject)
+	f := NewStringField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"foo\"")
 	assert.NoError(t, err)
@@ -58,7 +62,7 @@ func Test_StringField_BuildCondition(t *testing.T) {
 		NeqFunc:          func(v string) string { return "neq" },
 		ContainsFoldFunc: func(v string) string { return "contains_fold" },
 	}
-	f := NewStringField[string, string](subject)
+	f := NewStringField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"foo\"")
 	assert.NoError(t, err)
@@ -67,15 +71,15 @@ func Test_StringField_BuildCondition(t *testing.T) {
 
 	cond, err := f.BuildCondition(contract.OpEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "eq", cond)
+	assert.Equal(t, "eq", unwrapTagWhere(cond))
 
 	cond, err = f.BuildCondition(contract.OpNotEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "neq", cond)
+	assert.Equal(t, "neq", unwrapTagWhere(cond))
 
 	cond, err = f.BuildCondition(contract.OpHas, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "contains_fold", cond)
+	assert.Equal(t, "contains_fold", unwrapTagWhere(cond))
 
 	// Test unsupported operator
 	_, err = f.BuildCondition(contract.OpGt, arg)

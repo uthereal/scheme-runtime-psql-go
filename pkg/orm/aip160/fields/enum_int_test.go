@@ -14,19 +14,19 @@ type mockEnumIntSubject struct {
 	NeqFunc func(int) string
 }
 
-func (m mockEnumIntSubject) Eq(val int) string {
-	return m.EqFunc(val)
+func (m mockEnumIntSubject) Eq(val int) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
 
-func (m mockEnumIntSubject) Neq(val int) string {
-	return m.NeqFunc(val)
+func (m mockEnumIntSubject) Neq(val int) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
 
 func Test_EnumIntField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockEnumIntSubject{}
-	f := NewIntegerEnumField[int, string](subject)
+	f := NewIntegerEnumField(subject)
 	assert.Equal(t, contract.TypeEnum, f.Type())
 }
 
@@ -34,7 +34,7 @@ func Test_EnumIntField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockEnumIntSubject{}
-	f := NewIntegerEnumField[int, string](subject)
+	f := NewIntegerEnumField(subject)
 
 	filter, err := aip160.ParseFilter("id = 5")
 	assert.NoError(t, err)
@@ -52,7 +52,7 @@ func Test_EnumIntField_BuildCondition(t *testing.T) {
 		EqFunc:  func(v int) string { return "eq" },
 		NeqFunc: func(v int) string { return "neq" },
 	}
-	f := NewIntegerEnumField[int, string](subject)
+	f := NewIntegerEnumField(subject)
 
 	filter, err := aip160.ParseFilter("id = 5")
 	assert.NoError(t, err)
@@ -61,11 +61,11 @@ func Test_EnumIntField_BuildCondition(t *testing.T) {
 
 	cond, err := f.BuildCondition(contract.OpEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "eq", cond)
+	assert.Equal(t, "eq", unwrapTagWhere(cond))
 
 	cond, err = f.BuildCondition(contract.OpNotEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "neq", cond)
+	assert.Equal(t, "neq", unwrapTagWhere(cond))
 
 	// Test unsupported operator
 	_, err = f.BuildCondition(contract.OpGt, arg)

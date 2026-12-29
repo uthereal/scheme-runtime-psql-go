@@ -3,6 +3,8 @@ package contract
 // Column represents a column associated with a specific Model,
 // carrying its physical column name and PostgreSQL type-serialization helpers.
 type Column[Model any] interface {
+	QualifiedColumn
+
 	// ColumnName returns the physical name of the column in the database
 	// table.
 	ColumnName() string
@@ -24,4 +26,24 @@ type Column[Model any] interface {
 type QualifiedColumn interface {
 	// QualifiedColumnName returns "schema.table.column".
 	QualifiedColumnName() string
+}
+
+// TypedQualifiedColumn pairs a schema- and table-qualified column identifier
+// with its compile-time Go value type T for column-to-column comparisons.
+type TypedQualifiedColumn[T any] interface {
+	QualifiedColumn
+
+	// BindType returns the zero value of T to bind column comparisons at
+	// compile time.
+	BindType() (zero T)
+}
+
+// TypedColumn pairs a Model-bound Column with its compile-time Go value
+// type T.
+type TypedColumn[Model any, T any] interface {
+	Column[Model]
+
+	// BindType returns the zero value of T to bind column operations at
+	// compile time.
+	BindType() (zero T)
 }

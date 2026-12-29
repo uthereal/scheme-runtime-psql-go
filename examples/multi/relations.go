@@ -3,6 +3,7 @@ package multi
 import (
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/relation"
 )
 
@@ -13,6 +14,9 @@ func init() {
 		RoleMutator,
 	]{
 		Relation: relation.Relation[TenantUser, Role, RoleMutator]{
+			LocalKeyColumns: []contract.Column[TenantUser]{
+				Schema.Tenant.TenantUser.RoleID,
+			},
 			ForeignKeyColumns: []contract.Column[Role]{
 				Schema.Public.Role.ID,
 			},
@@ -41,6 +45,9 @@ func init() {
 		TenantUserMutator,
 	]{
 		Relation: relation.Relation[Role, TenantUser, TenantUserMutator]{
+			LocalKeyColumns: []contract.Column[Role]{
+				Schema.Public.Role.ID,
+			},
 			ForeignKeyColumns: []contract.Column[TenantUser]{
 				Schema.Tenant.TenantUser.RoleID,
 			},
@@ -74,6 +81,7 @@ func init() {
 		PivotTable:              "user_permissions",
 		PivotForeignKeyToParent: "user_id",
 		PivotForeignKeyToChild:  "permission_id",
+		LocalKeyColumn:          Schema.Tenant.TenantUser.ID,
 		ChildForeignKeyColumn:   Schema.Public.Permission.ID,
 		ChildQueryFactory: func(
 			db contract.DB,
@@ -94,4 +102,9 @@ func init() {
 			p.Permissions = ptrs
 		},
 	}
+
+	MapTenantUserColumnToAip160Field["permission"] = fields.NewRelationField(
+		Schema.Tenant.TenantUser.Permissions,
+		fields.NewStringField(Schema.Public.Permission.Name),
+	)
 }

@@ -9,125 +9,128 @@ import (
 )
 
 // Aip160Field defines the interface required to build filter conditions.
-type Aip160Field[R any] interface {
+type Aip160Field[Model any] interface {
 	// Type returns the AIP-160 field type.
-	Type() Aip160FieldType
+	Type() (fieldType Aip160FieldType)
 
 	// ValidateArg validates the given filter argument.
-	ValidateArg(arg *aip160.Arg) error
+	ValidateArg(arg *aip160.Arg) (err error)
 
 	// BuildCondition builds the query condition for the operator and argument.
-	BuildCondition(op Aip160Operator, arg *aip160.Arg) (R, error)
+	BuildCondition(
+		op Aip160Operator, arg *aip160.Arg,
+	) (cond ModelWhere[Model], err error)
 }
 
 // Aip160StringSubject defines the database column methods required for strings.
-type Aip160StringSubject[T ~string, R any] interface {
+type Aip160StringSubject[Model any, T ~string] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 
 	// ContainsFold checks case-insensitively if the column contains the
 	// given substring.
-	ContainsFold(val string) R
+	ContainsFold(val string) (cond ModelWhere[Model])
 }
 
 // Aip160NumericSubject defines the database column methods required for
 // numeric types.
-type Aip160NumericSubject[T Number, R any] interface {
+type Aip160NumericSubject[Model any, T Number] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 
 	// Gt checks if the column is greater than the given value.
-	Gt(val T) R
+	Gt(val T) (cond ModelWhere[Model])
 
 	// Gte checks if the column is greater than or equal to the given value.
-	Gte(val T) R
+	Gte(val T) (cond ModelWhere[Model])
 
 	// Lt checks if the column is less than the given value.
-	Lt(val T) R
+	Lt(val T) (cond ModelWhere[Model])
 
 	// Lte checks if the column is less than or equal to the given value.
-	Lte(val T) R
+	Lte(val T) (cond ModelWhere[Model])
 }
 
 // Aip160DecimalSubject defines the database column methods required for exact
 // decimal types (pgtype.Numeric).
-type Aip160DecimalSubject[T pgtype.Numeric, R any] interface {
+type Aip160DecimalSubject[Model any, T pgtype.Numeric] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 
 	// Gt checks if the column is greater than the given value.
-	Gt(val T) R
+	Gt(val T) (cond ModelWhere[Model])
 
 	// Gte checks if the column is greater than or equal to the given value.
-	Gte(val T) R
+	Gte(val T) (cond ModelWhere[Model])
 
 	// Lt checks if the column is less than the given value.
-	Lt(val T) R
+	Lt(val T) (cond ModelWhere[Model])
 
 	// Lte checks if the column is less than or equal to the given value.
-	Lte(val T) R
+	Lte(val T) (cond ModelWhere[Model])
 }
 
-// Aip160BoolSubject defines the database column methods required for booleans.
-type Aip160BoolSubject[R any] interface {
+// Aip160BoolSubject defines the database column methods required for
+// booleans.
+type Aip160BoolSubject[Model any] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val bool) R
+	Eq(val bool) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val bool) R
+	Neq(val bool) (cond ModelWhere[Model])
 }
 
 // Aip160TimestampSubject defines the database column methods required for
 // timestamps.
-type Aip160TimestampSubject[T time.Time, R any] interface {
+type Aip160TimestampSubject[Model any, T time.Time] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 
 	// Gt checks if the column is greater than the given value.
-	Gt(val T) R
+	Gt(val T) (cond ModelWhere[Model])
 
 	// Gte checks if the column is greater than or equal to the given value.
-	Gte(val T) R
+	Gte(val T) (cond ModelWhere[Model])
 
 	// Lt checks if the column is less than the given value.
-	Lt(val T) R
+	Lt(val T) (cond ModelWhere[Model])
 
 	// Lte checks if the column is less than or equal to the given value.
-	Lte(val T) R
+	Lte(val T) (cond ModelWhere[Model])
 }
 
 // Aip160DurationSubject defines the database column methods required for
 // durations.
-type Aip160DurationSubject[T time.Duration, R any] interface {
+type Aip160DurationSubject[Model any, T time.Duration] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 
 	// Gt checks if the column is greater than the given value.
-	Gt(val T) R
+	Gt(val T) (cond ModelWhere[Model])
 
 	// Gte checks if the column is greater than or equal to the given value.
-	Gte(val T) R
+	Gte(val T) (cond ModelWhere[Model])
 
 	// Lt checks if the column is less than the given value.
-	Lt(val T) R
+	Lt(val T) (cond ModelWhere[Model])
 
 	// Lte checks if the column is less than or equal to the given value.
-	Lte(val T) R
+	Lte(val T) (cond ModelWhere[Model])
 }
 
 // EnumType represents any string or integer based type used for enum fields.
@@ -136,22 +139,22 @@ type EnumType interface {
 }
 
 // Aip160EnumSubject defines the database column methods required for enums.
-type Aip160EnumSubject[T any, R any] interface {
+type Aip160EnumSubject[Model any, T any] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 }
 
 // Aip160UUIDSubject defines the database column methods required for UUID
 // fields.
-type Aip160UUIDSubject[T uuid.UUID, R any] interface {
+type Aip160UUIDSubject[Model any, T uuid.UUID] interface {
 	// Eq checks if the column is equal to the given value.
-	Eq(val T) R
+	Eq(val T) (cond ModelWhere[Model])
 
 	// Neq checks if the column is not equal to the given value.
-	Neq(val T) R
+	Neq(val T) (cond ModelWhere[Model])
 }
 
 // Aip160FieldType represents the type of filter data.

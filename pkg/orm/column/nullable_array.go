@@ -23,49 +23,67 @@ func (c NullableArrayColumn[Model, Elem]) ToTypedSlice(slice []any) any {
 }
 
 // IsNull returns a condition checking if this column is NULL.
-func (c NullableArrayColumn[Model, Elem]) IsNull() contract.Where {
-	return nullWhere(c.Name, false)
+func (
+	c NullableArrayColumn[Model, Elem],
+) IsNull() contract.ModelWhere[Model] {
+	return nullWhere[Model](c.Name, false)
 }
 
 // IsNotNull returns a condition checking if this column is NOT NULL.
-func (c NullableArrayColumn[Model, Elem]) IsNotNull() contract.Where {
-	return nullWhere(c.Name, true)
+func (
+	c NullableArrayColumn[Model, Elem],
+) IsNotNull() contract.ModelWhere[Model] {
+	return nullWhere[Model](c.Name, true)
 }
 
 // EqPtr returns an equality check condition against a pointer value, or IS
 // NULL when val is nil.
-func (c NullableArrayColumn[Model, Elem]) EqPtr(val *[]Elem) contract.Where {
+func (c NullableArrayColumn[Model, Elem]) EqPtr(
+	val *[]Elem,
+) contract.ModelWhere[Model] {
 	if val == nil {
 		return c.IsNull()
 	}
+
 	return c.Eq(*val)
 }
 
 // NeqPtr returns an inequality check condition against a pointer value, or IS
 // NOT NULL when val is nil.
-func (c NullableArrayColumn[Model, Elem]) NeqPtr(val *[]Elem) contract.Where {
+func (c NullableArrayColumn[Model, Elem]) NeqPtr(
+	val *[]Elem,
+) contract.ModelWhere[Model] {
 	if val == nil {
 		return c.IsNotNull()
 	}
+
 	return c.Neq(*val)
 }
 
 // AscNullsFirst returns an ascending sort order with NULL values first.
-func (c NullableArrayColumn[Model, Elem]) AscNullsFirst() contract.Order {
-	return columnOrder(c.Name, contract.SortAsc, contract.NullsFirst)
+func (
+	c NullableArrayColumn[Model, Elem],
+) AscNullsFirst() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortAsc, contract.NullsFirst)
 }
 
 // AscNullsLast returns an ascending sort order with NULL values last.
-func (c NullableArrayColumn[Model, Elem]) AscNullsLast() contract.Order {
-	return columnOrder(c.Name, contract.SortAsc, contract.NullsLast)
+func (
+	c NullableArrayColumn[Model, Elem],
+) AscNullsLast() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortAsc, contract.NullsLast)
 }
 
 // DescNullsFirst returns a descending sort order with NULL values first.
-func (c NullableArrayColumn[Model, Elem]) DescNullsFirst() contract.Order {
-	return columnOrder(c.Name, contract.SortDesc, contract.NullsFirst)
+func (
+	c NullableArrayColumn[Model, Elem],
+) DescNullsFirst() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortDesc, contract.NullsFirst)
 }
 
 // DescNullsLast returns a descending sort order with NULL values last.
-func (c NullableArrayColumn[Model, Elem]) DescNullsLast() contract.Order {
-	return columnOrder(c.Name, contract.SortDesc, contract.NullsLast)
+func (
+	c NullableArrayColumn[Model, Elem],
+) DescNullsLast() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortDesc, contract.NullsLast)
 }

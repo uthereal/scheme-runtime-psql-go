@@ -15,19 +15,19 @@ type mockBoolSubject struct {
 	NeqFunc func(bool) string
 }
 
-func (m mockBoolSubject) Eq(val bool) string {
-	return m.EqFunc(val)
+func (m mockBoolSubject) Eq(val bool) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
 
-func (m mockBoolSubject) Neq(val bool) string {
-	return m.NeqFunc(val)
+func (m mockBoolSubject) Neq(val bool) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
 
 func Test_BoolField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockBoolSubject{}
-	f := NewBoolField[string](subject)
+	f := NewBoolField(subject)
 	assert.Equal(t, contract.TypeBool, f.Type())
 }
 
@@ -35,7 +35,7 @@ func Test_BoolField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockBoolSubject{}
-	f := NewBoolField[string](subject)
+	f := NewBoolField(subject)
 
 	filter, err := aip160.ParseFilter("id = true")
 	assert.NoError(t, err)
@@ -65,7 +65,7 @@ func Test_BoolField_BuildCondition(t *testing.T) {
 			return fmt.Sprintf("neq(%t)", v)
 		},
 	}
-	f := NewBoolField[string](subject)
+	f := NewBoolField(subject)
 
 	filter, err := aip160.ParseFilter("id = true")
 	assert.NoError(t, err)
@@ -75,12 +75,12 @@ func Test_BoolField_BuildCondition(t *testing.T) {
 	// Test Eq
 	cond, err := f.BuildCondition(contract.OpEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "eq(true)", cond)
+	assert.Equal(t, "eq(true)", unwrapTagWhere(cond))
 
 	// Test Neq
 	cond, err = f.BuildCondition(contract.OpNotEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "neq(true)", cond)
+	assert.Equal(t, "neq(true)", unwrapTagWhere(cond))
 
 	// Test Unsupported Operator
 	_, err = f.BuildCondition(contract.OpGt, arg)

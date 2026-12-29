@@ -17,7 +17,9 @@ func Test_HasOne_WhereAndConstrain(t *testing.T) {
 			ChildQueryFactory: newChildQB,
 		},
 	}
-	dummyFilter := where.BasicWhere{Column: "dummy"}
+	dummyFilter := where.Bind[relChild](
+		where.BasicWhere{Column: "dummy"},
+	)
 	filtered := r.Where(dummyFilter).Constrain(func(
 		qb *orm.QueryBuilder[relChild, relMutator],
 	) *orm.QueryBuilder[relChild, relMutator] {
@@ -26,4 +28,6 @@ func Test_HasOne_WhereAndConstrain(t *testing.T) {
 
 	assert.Empty(t, r.Customizers)
 	assert.Len(t, filtered.Customizers, 2)
+	assert.NotNil(t, filtered.Exists())
+	assert.NotNil(t, filtered.NotExists())
 }

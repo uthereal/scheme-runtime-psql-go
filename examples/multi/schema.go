@@ -50,10 +50,14 @@ var Schema = struct {
 			Users relation.HasMany[Role, TenantUser, TenantUserMutator]
 		}{
 			ID: column.NumericColumn[Role, int64]{
-				Name: "id",
+				Schema: "public",
+				Table:  "roles",
+				Name:   "id",
 			},
 			Name: column.StringColumn[Role, string]{
-				Name: "name",
+				Schema: "public",
+				Table:  "roles",
+				Name:   "name",
 			},
 		},
 		Permission: struct {
@@ -61,10 +65,14 @@ var Schema = struct {
 			Name column.StringColumn[Permission, string]
 		}{
 			ID: column.NumericColumn[Permission, int64]{
-				Name: "id",
+				Schema: "public",
+				Table:  "permissions",
+				Name:   "id",
 			},
 			Name: column.StringColumn[Permission, string]{
-				Name: "name",
+				Schema: "public",
+				Table:  "permissions",
+				Name:   "name",
 			},
 		},
 	},
@@ -95,16 +103,24 @@ var Schema = struct {
 			]
 		}{
 			ID: column.NumericColumn[TenantUser, int64]{
-				Name: "id",
+				Schema: "tenant",
+				Table:  "users",
+				Name:   "id",
 			},
 			Email: column.StringColumn[TenantUser, string]{
-				Name: "email",
+				Schema: "tenant",
+				Table:  "users",
+				Name:   "email",
 			},
 			Status: column.StringColumn[TenantUser, UserStatus]{
-				Name: "status",
+				Schema: "tenant",
+				Table:  "users",
+				Name:   "status",
 			},
 			RoleID: column.NumericColumn[TenantUser, int64]{
-				Name: "role_id",
+				Schema: "tenant",
+				Table:  "users",
+				Name:   "role_id",
 			},
 		},
 	},

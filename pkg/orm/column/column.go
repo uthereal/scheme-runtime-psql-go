@@ -23,13 +23,25 @@ type Column[Model any, Type any] struct {
 	Name   string
 }
 
+var _ contract.TypedColumn[any, int] = Column[any, int]{}
+var _ contract.TypedQualifiedColumn[int] = Column[any, int]{}
+
 // ColumnName returns the physical name of the column in the database table.
 func (c Column[Model, Type]) ColumnName() string {
 	return c.Name
 }
 
-// QualifiedColumnName returns the schema- and table-qualified column name.
+// QualifiedColumnName returns the schema- and table-qualified column name,
+// omitting empty qualifiers.
 func (c Column[Model, Type]) QualifiedColumnName() string {
+	if c.Table == "" {
+		return c.Name
+	}
+
+	if c.Schema == "" {
+		return c.Table + "." + c.Name
+	}
+
 	return c.Schema + "." + c.Table + "." + c.Name
 }
 
@@ -142,34 +154,36 @@ func (c Column[Model, Type]) BindType() Type {
 }
 
 // Asc returns an ascending order clause for this column.
-func (c Column[Model, Type]) Asc() contract.Order {
-	return columnOrder(c.Name, contract.SortAsc, "")
+func (c Column[Model, Type]) Asc() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortAsc, "")
 }
 
 // Desc returns a descending order clause for this column.
-func (c Column[Model, Type]) Desc() contract.Order {
-	return columnOrder(c.Name, contract.SortDesc, "")
+func (c Column[Model, Type]) Desc() contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, contract.SortDesc, "")
 }
 
 // Order returns an ORDER BY clause for this column in direction dir.
-func (c Column[Model, Type]) Order(dir contract.SortDirection) contract.Order {
-	return columnOrder(c.Name, dir, "")
+func (c Column[Model, Type]) Order(
+	dir contract.SortDirection,
+) contract.ModelOrder[Model] {
+	return columnOrder[Model](c.Name, dir, "")
 }
 
 // EqColumn returns a column-to-column equality condition (e.g., a = b).
 func (c Column[Model, Type]) EqColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpEqual, other.QualifiedColumnName(),
 	)
 }
 
 // NeqColumn returns a column-to-column inequality condition (e.g., a != b).
 func (c Column[Model, Type]) NeqColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpNotEqual,
 		other.QualifiedColumnName(),
 	)
@@ -177,9 +191,9 @@ func (c Column[Model, Type]) NeqColumn(
 
 // GtColumn returns a column-to-column greater-than condition (e.g., a > b).
 func (c Column[Model, Type]) GtColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpGreaterThan,
 		other.QualifiedColumnName(),
 	)
@@ -188,9 +202,9 @@ func (c Column[Model, Type]) GtColumn(
 // GteColumn returns a column-to-column greater-than-or-equal condition
 // (e.g., a >= b).
 func (c Column[Model, Type]) GteColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpGreaterThanOrEqual,
 		other.QualifiedColumnName(),
 	)
@@ -198,9 +212,9 @@ func (c Column[Model, Type]) GteColumn(
 
 // LtColumn returns a column-to-column less-than condition (e.g., a < b).
 func (c Column[Model, Type]) LtColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpLessThan,
 		other.QualifiedColumnName(),
 	)
@@ -209,93 +223,97 @@ func (c Column[Model, Type]) LtColumn(
 // LteColumn returns a column-to-column less-than-or-equal condition
 // (e.g., a <= b).
 func (c Column[Model, Type]) LteColumn(
-	other contract.QualifiedColumn,
-) contract.Where {
-	return columnWhere(
+	other contract.TypedQualifiedColumn[Type],
+) contract.ModelWhere[Model] {
+	return columnWhere[Model](
 		c.QualifiedColumnName(), contract.OpLessThanOrEqual,
 		other.QualifiedColumnName(),
 	)
 }
 
 // Eq returns a standard equality check condition (e.g., column = value).
-func (c Column[Model, Type]) Eq(val Type) contract.Where {
-	return basicWhere(c.Name, contract.OpEqual, val)
+func (c Column[Model, Type]) Eq(val Type) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpEqual, val)
 }
 
 // Neq returns a standard inequality check condition (e.g., column != value).
-func (c Column[Model, Type]) Neq(val Type) contract.Where {
-	return basicWhere(c.Name, contract.OpNotEqual, val)
+func (c Column[Model, Type]) Neq(val Type) contract.ModelWhere[Model] {
+	return basicWhere[Model](c.Name, contract.OpNotEqual, val)
 }
 
 // In returns a set-membership evaluation condition
 // (e.g., column IN (values)).
-func (c Column[Model, Type]) In(vals ...Type) contract.Where {
-	return where.InWhere{
+func (c Column[Model, Type]) In(vals ...Type) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.InWhere{
 		Column:  c.Name,
 		Values:  toAnySlice(vals),
 		Not:     false,
 		Boolean: contract.BoolAnd,
-	}
+	})
 }
 
 // NotIn returns a negative set-membership evaluation condition
 // (e.g., column NOT IN (values)).
-func (c Column[Model, Type]) NotIn(vals ...Type) contract.Where {
-	return where.InWhere{
+func (c Column[Model, Type]) NotIn(vals ...Type) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.InWhere{
 		Column:  c.Name,
 		Values:  toAnySlice(vals),
 		Not:     true,
 		Boolean: contract.BoolAnd,
-	}
+	})
 }
 
 // InQuery returns a set-membership evaluation condition against a sub-query.
 func (c Column[Model, Type]) InQuery(
-	subQuery contract.QueryStateProvider,
-) contract.Where {
-	return where.SubQueryWhere{
+	subQuery contract.ScalarQuery[Type],
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.SubQueryWhere{
 		Column:   c.Name,
 		Operator: contract.OpIn,
 		Query:    subQuery,
 		Boolean:  contract.BoolAnd,
-	}
+	})
 }
 
 // NotInQuery returns a negative set-membership evaluation condition
 // against a sub-query.
 func (c Column[Model, Type]) NotInQuery(
-	subQuery contract.QueryStateProvider,
-) contract.Where {
-	return where.SubQueryWhere{
+	subQuery contract.ScalarQuery[Type],
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.SubQueryWhere{
 		Column:   c.Name,
 		Operator: contract.OpNotIn,
 		Query:    subQuery,
 		Boolean:  contract.BoolAnd,
-	}
+	})
 }
 
 // Between returns a range comparison condition
-// (e.g., column BETWEEN min AND max).
-func (c Column[Model, Type]) Between(min Type, max Type) contract.Where {
-	return where.BetweenWhere{
+// (e.g., column BETWEEN minVal AND maxVal).
+func (c Column[Model, Type]) Between(
+	minVal Type, maxVal Type,
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.BetweenWhere{
 		Column:  c.Name,
-		Min:     min,
-		Max:     max,
+		Min:     minVal,
+		Max:     maxVal,
 		Not:     false,
 		Boolean: contract.BoolAnd,
-	}
+	})
 }
 
 // NotBetween returns a negative range comparison condition
-// (e.g., column NOT BETWEEN min AND max).
-func (c Column[Model, Type]) NotBetween(min Type, max Type) contract.Where {
-	return where.BetweenWhere{
+// (e.g., column NOT BETWEEN minVal AND maxVal).
+func (c Column[Model, Type]) NotBetween(
+	minVal Type, maxVal Type,
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.BetweenWhere{
 		Column:  c.Name,
-		Min:     min,
-		Max:     max,
+		Min:     minVal,
+		Max:     maxVal,
 		Not:     true,
 		Boolean: contract.BoolAnd,
-	}
+	})
 }
 
 // toAnySlice converts a typed slice into []any.
@@ -308,49 +326,51 @@ func toAnySlice[T any](vals []T) []any {
 }
 
 // basicWhere constructs an AND-linked BasicWhere condition.
-func basicWhere(
+func basicWhere[Model any](
 	col string,
 	op contract.ComparisonOperator,
 	val any,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.BasicWhere{
 		Column:   col,
 		Operator: op,
 		Value:    val,
 		Boolean:  contract.BoolAnd,
-	}
+	})
 }
 
 // columnWhere constructs an AND-linked ColumnWhere condition.
-func columnWhere(
+func columnWhere[Model any](
 	first string, op contract.ComparisonOperator, second string,
-) contract.Where {
-	return where.ColumnWhere{
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.ColumnWhere{
 		First:    first,
 		Operator: op,
 		Second:   second,
 		Boolean:  contract.BoolAnd,
-	}
+	})
 }
 
 // nullWhere constructs an AND-linked NullWhere condition.
-func nullWhere(col string, not bool) contract.Where {
-	return where.NullWhere{
+func nullWhere[Model any](
+	col string, not bool,
+) contract.ModelWhere[Model] {
+	return where.Bind[Model](where.NullWhere{
 		Column:  col,
 		Not:     not,
 		Boolean: contract.BoolAnd,
-	}
+	})
 }
 
 // columnOrder constructs a ColumnOrder clause.
-func columnOrder(
+func columnOrder[Model any](
 	col string,
 	dir contract.SortDirection,
 	nulls contract.NullsOrder,
-) contract.Order {
-	return order.ColumnOrder{
+) contract.ModelOrder[Model] {
+	return order.Bind[Model](order.ColumnOrder{
 		Column:    col,
 		Direction: dir,
 		Nulls:     nulls,
-	}
+	})
 }

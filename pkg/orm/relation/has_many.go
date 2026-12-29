@@ -15,6 +15,10 @@ type HasMany[
 	Relation[ParentModel, ChildModel, ChildModelMutator]
 }
 
+var _ contract.FilterableRelation[any, any] = HasMany[
+	any, any, contract.Mutator,
+]{}
+
 // Where allows filtering the relation's nested query builder inline while
 // preserving exact types and avoiding query filter leakage via state
 // cloning.
@@ -23,13 +27,9 @@ func (r HasMany[
 	ChildModel,
 	ChildModelMutator,
 ]) Where(
-	w contract.Where,
+	w contract.ModelWhere[ChildModel],
 ) HasMany[ParentModel, ChildModel, ChildModelMutator] {
-	r.Relation = r.Relation.Customise(func(
-		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
-	) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
-		return qb.Where(w)
-	})
+	r.Relation = r.Relation.Where(w)
 	return r
 }
 

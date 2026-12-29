@@ -70,7 +70,7 @@ func Test_UUIDColumn_Comparisons(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		cond   contract.Where
+		cond   contract.ModelWhere[any]
 		wantOp contract.ComparisonOperator
 	}{
 		{name: "Gt", cond: c.Gt(u), wantOp: contract.OpGreaterThan},
@@ -83,7 +83,7 @@ func Test_UUIDColumn_Comparisons(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			bw, ok := tt.cond.(where.BasicWhere)
+			bw, ok := tt.cond.WhereClause().(where.BasicWhere)
 			require.True(t, ok)
 			assert.Equal(t, "id", bw.Column)
 			assert.Equal(t, tt.wantOp, bw.Operator)

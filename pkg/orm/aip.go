@@ -11,11 +11,19 @@ import (
 	ormaip160 "github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160"
 )
 
+// Aip160Field aliases contract.Aip160Field for Model-bound AIP-160 filters.
+type Aip160Field[Model any] = contract.Aip160Field[Model]
+
+// OrderFunc builds a Model-bound ORDER BY clause for a given SortDirection.
+type OrderFunc[Model any] = func(
+	direction SortDirection,
+) contract.ModelOrder[Model]
+
 // WhereAip160 parses and appends an AIP-160 filter string to the query.
 func (qb *QueryBuilder[Model, Mutator]) WhereAip160(
 	filter string,
-	globalFields []contract.Aip160Field[contract.Where],
-	mapColumnNameToAip160Field map[string]contract.Aip160Field[contract.Where],
+	globalFields []Aip160Field[Model],
+	mapColumnNameToAip160Field map[string]Aip160Field[Model],
 ) (*QueryBuilder[Model, Mutator], error) {
 	if filter == "" {
 		return qb, nil
@@ -68,7 +76,7 @@ func (qb *QueryBuilder[Model, Mutator]) WhereAip160(
 					err,
 				)
 			}
-			stack = append(stack, cond)
+			stack = append(stack, cond.WhereClause())
 
 		case *aip160.Term:
 			if n.Negated {
@@ -140,7 +148,7 @@ func (qb *QueryBuilder[Model, Mutator]) WhereAip160(
 // buildGlobalCondition builds an OR-joined condition across all global fields.
 func (qb *QueryBuilder[Model, Mutator]) buildGlobalCondition(
 	cmp *aip160.Comparable,
-	globalFields []contract.Aip160Field[contract.Where],
+	globalFields []Aip160Field[Model],
 ) (contract.Where, error) {
 	if len(globalFields) == 0 {
 		return nil, errors.New("global filter expressions are not supported")
@@ -157,7 +165,7 @@ func (qb *QueryBuilder[Model, Mutator]) buildGlobalCondition(
 				err,
 			)
 		}
-		conds[i] = cond
+		conds[i] = cond.WhereClause()
 	}
 
 	if len(conds) == 1 {
@@ -169,9 +177,7 @@ func (qb *QueryBuilder[Model, Mutator]) buildGlobalCondition(
 // OrderByAip132 parses and appends an AIP-132 order string to the query.
 func (qb *QueryBuilder[Model, Mutator]) OrderByAip132(
 	orderBy string,
-	mapColumnNameToOrderFunc map[string]func(
-		direction contract.SortDirection,
-	) contract.Order,
+	mapColumnNameToOrderFunc map[string]OrderFunc[Model],
 ) (*QueryBuilder[Model, Mutator], error) {
 	if orderBy == "" {
 		return qb, nil
@@ -198,7 +204,7 @@ func (qb *QueryBuilder[Model, Mutator]) OrderByAip132(
 			direction = contract.SortDesc
 		}
 
-		qb.orders = append(qb.orders, orderBuilderFunc(direction))
+		qb.OrderBy(orderBuilderFunc(direction))
 	}
 
 	return qb, nil

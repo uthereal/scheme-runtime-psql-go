@@ -19,35 +19,47 @@ type mockDurationSubject struct {
 	LteFunc func(time.Duration) string
 }
 
-func (m mockDurationSubject) Eq(val time.Duration) string {
-	return m.EqFunc(val)
+func (m mockDurationSubject) Eq(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
 
-func (m mockDurationSubject) Neq(val time.Duration) string {
-	return m.NeqFunc(val)
+func (m mockDurationSubject) Neq(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
 
-func (m mockDurationSubject) Gt(val time.Duration) string {
-	return m.GtFunc(val)
+func (m mockDurationSubject) Gt(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GtFunc(val))
 }
 
-func (m mockDurationSubject) Gte(val time.Duration) string {
-	return m.GteFunc(val)
+func (m mockDurationSubject) Gte(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GteFunc(val))
 }
 
-func (m mockDurationSubject) Lt(val time.Duration) string {
-	return m.LtFunc(val)
+func (m mockDurationSubject) Lt(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LtFunc(val))
 }
 
-func (m mockDurationSubject) Lte(val time.Duration) string {
-	return m.LteFunc(val)
+func (m mockDurationSubject) Lte(
+	val time.Duration,
+) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LteFunc(val))
 }
 
 func Test_DurationField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockDurationSubject{}
-	f := NewDurationField[time.Duration, string](subject)
+	f := NewDurationField(subject)
 	assert.Equal(t, contract.TypeDuration, f.Type())
 }
 
@@ -55,7 +67,7 @@ func Test_DurationField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockDurationSubject{}
-	f := NewDurationField[time.Duration, string](subject)
+	f := NewDurationField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"10s\"")
 	assert.NoError(t, err)
@@ -77,7 +89,7 @@ func Test_DurationField_BuildCondition(t *testing.T) {
 		LtFunc:  func(v time.Duration) string { return "lt" },
 		LteFunc: func(v time.Duration) string { return "lte" },
 	}
-	f := NewDurationField[time.Duration, string](subject)
+	f := NewDurationField(subject)
 
 	filter, err := aip160.ParseFilter("id = \"10s\"")
 	assert.NoError(t, err)
@@ -90,7 +102,7 @@ func Test_DurationField_BuildCondition(t *testing.T) {
 	} {
 		cond, err := f.BuildCondition(op, arg)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, cond)
+		assert.NotEmpty(t, unwrapTagWhere(cond))
 	}
 
 	// Test unsupported operator

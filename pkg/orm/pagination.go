@@ -140,7 +140,10 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 	return func(yield func(Model, error) bool) {
 		var zero Model
 		if len(keyCols) == 0 {
-			yield(zero, errors.New("keyset pagination requires at least one key column"))
+			yield(
+				zero,
+				errors.New("keyset pagination requires at least one key column"),
+			)
 			return
 		}
 		if pageSize == 0 {
@@ -198,7 +201,10 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 		for {
 			pageQB := base.Clone().Limit(pageSize)
 			if len(lastKeys) > 0 {
-				pageQB.Where(qb.buildKeysetWhere(colNames, lastKeys, op))
+				pageQB.wheres = append(
+					pageQB.wheres,
+					qb.buildKeysetWhere(colNames, lastKeys, op),
+				)
 			}
 
 			rows, err := pageQB.Get(ctx)

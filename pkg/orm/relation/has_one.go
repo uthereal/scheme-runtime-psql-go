@@ -15,6 +15,10 @@ type HasOne[
 	Relation[ParentModel, ChildModel, ChildModelMutator]
 }
 
+var _ contract.FilterableRelation[any, any] = HasOne[
+	any, any, contract.Mutator,
+]{}
+
 // Where allows filtering the relation's nested query builder inline while
 // preserving exact types and avoiding query filter leakage via state
 // cloning.
@@ -23,13 +27,9 @@ func (r HasOne[
 	ChildModel,
 	ChildModelMutator,
 ]) Where(
-	w contract.Where,
+	w contract.ModelWhere[ChildModel],
 ) HasOne[ParentModel, ChildModel, ChildModelMutator] {
-	r.Relation = r.Relation.Customise(func(
-		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
-	) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
-		return qb.Where(w)
-	})
+	r.Relation = r.Relation.Where(w)
 	return r
 }
 

@@ -7,6 +7,7 @@ import "github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 type mockQueryState struct {
 	schemaName     string
 	tableName      string
+	tableAlias     string
 	defaultColumns []string
 	columns        []string
 	distinct       bool
@@ -34,6 +35,11 @@ func (m mockQueryState) GetSchemaName() string {
 // GetTableName returns the table name of the query state.
 func (m mockQueryState) GetTableName() string {
 	return m.tableName
+}
+
+// GetTableAlias returns the optional SQL table alias of the query state.
+func (m mockQueryState) GetTableAlias() string {
+	return m.tableAlias
 }
 
 // GetDefaultColumns returns the default columns of the query state.

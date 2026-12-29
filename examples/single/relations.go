@@ -13,6 +13,9 @@ func init() {
 		ProfileMutator,
 	]{
 		Relation: relation.Relation[User, Profile, ProfileMutator]{
+			LocalKeyColumns: []contract.Column[User]{
+				Schema.Public.User.ID,
+			},
 			ForeignKeyColumns: []contract.Column[Profile]{
 				Schema.Public.Profile.UserID,
 			},
@@ -41,6 +44,9 @@ func init() {
 		PostMutator,
 	]{
 		Relation: relation.Relation[User, Post, PostMutator]{
+			LocalKeyColumns: []contract.Column[User]{
+				Schema.Public.User.ID,
+			},
 			ForeignKeyColumns: []contract.Column[Post]{
 				Schema.Public.Post.UserID,
 			},
@@ -70,9 +76,11 @@ func init() {
 		Group,
 		GroupMutator,
 	]{
+		PivotSchema:             "public",
 		PivotTable:              "user_groups",
 		PivotForeignKeyToParent: "user_id",
 		PivotForeignKeyToChild:  "group_id",
+		LocalKeyColumn:          Schema.Public.User.ID,
 		ChildForeignKeyColumn:   Schema.Public.Group.ID,
 		ChildQueryFactory: func(
 			db contract.DB,
@@ -100,6 +108,9 @@ func init() {
 		CommentMutator,
 	]{
 		Relation: relation.Relation[Post, Comment, CommentMutator]{
+			LocalKeyColumns: []contract.Column[Post]{
+				Schema.Public.Post.ID,
+			},
 			ForeignKeyColumns: []contract.Column[Comment]{
 				Schema.Public.Comment.PostID,
 			},
@@ -130,6 +141,9 @@ func init() {
 		PostMutator,
 	]{
 		Relation: relation.Relation[Comment, Post, PostMutator]{
+			LocalKeyColumns: []contract.Column[Comment]{
+				Schema.Public.Comment.PostID,
+			},
 			ForeignKeyColumns: []contract.Column[Post]{
 				Schema.Public.Post.ID,
 			},
@@ -158,6 +172,9 @@ func init() {
 		UserMutator,
 	]{
 		Relation: relation.Relation[Comment, User, UserMutator]{
+			LocalKeyColumns: []contract.Column[Comment]{
+				Schema.Public.Comment.UserID,
+			},
 			ForeignKeyColumns: []contract.Column[User]{
 				Schema.Public.User.ID,
 			},

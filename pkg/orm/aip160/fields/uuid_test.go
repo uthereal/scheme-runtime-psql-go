@@ -16,14 +16,18 @@ type mockUUIDSubject struct {
 	NeqFunc func(uuid.UUID) string
 }
 
-func (m mockUUIDSubject) Eq(val uuid.UUID) string  { return m.EqFunc(val) }
-func (m mockUUIDSubject) Neq(val uuid.UUID) string { return m.NeqFunc(val) }
+func (m mockUUIDSubject) Eq(val uuid.UUID) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
+}
+func (m mockUUIDSubject) Neq(val uuid.UUID) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
+}
 
 func Test_UUIDField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockUUIDSubject{}
-	f := NewUUIDField[uuid.UUID, string](subject)
+	f := NewUUIDField(subject)
 	assert.Equal(t, contract.TypeUUID, f.Type())
 }
 
@@ -31,7 +35,7 @@ func Test_UUIDField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockUUIDSubject{}
-	f := NewUUIDField[uuid.UUID, string](subject)
+	f := NewUUIDField(subject)
 
 	filter, err := aip160.ParseFilter(
 		"id = \"550e8400-e29b-41d4-a716-446655440000\"",
@@ -55,7 +59,7 @@ func Test_UUIDField_BuildCondition(t *testing.T) {
 		EqFunc:  func(v uuid.UUID) string { return "eq" },
 		NeqFunc: func(v uuid.UUID) string { return "neq" },
 	}
-	f := NewUUIDField[uuid.UUID, string](subject)
+	f := NewUUIDField(subject)
 
 	filter, err := aip160.ParseFilter(
 		"id = \"550e8400-e29b-41d4-a716-446655440000\"",
@@ -66,11 +70,11 @@ func Test_UUIDField_BuildCondition(t *testing.T) {
 
 	cond, err := f.BuildCondition(contract.OpEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "eq", cond)
+	assert.Equal(t, "eq", unwrapTagWhere(cond))
 
 	cond, err = f.BuildCondition(contract.OpNotEq, arg)
 	assert.NoError(t, err)
-	assert.Equal(t, "neq", cond)
+	assert.Equal(t, "neq", unwrapTagWhere(cond))
 
 	// Test unsupported operator
 	_, err = f.BuildCondition(contract.OpGt, arg)
@@ -95,7 +99,7 @@ func Test_UUIDField_WithUUIDColumn(t *testing.T) {
 	col := column.UUIDColumn[any]{
 		Column: column.Column[any, uuid.UUID]{Name: "id"},
 	}
-	f := NewUUIDField[uuid.UUID, contract.Where](col)
+	f := NewUUIDField(col)
 	assert.Equal(t, contract.TypeUUID, f.Type())
 
 	filter, err := aip160.ParseFilter(
@@ -109,7 +113,7 @@ func Test_UUIDField_WithUUIDColumn(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, cond)
 
-	basicCond, ok := cond.(contract.BasicWhere)
+	basicCond, ok := cond.WhereClause().(contract.BasicWhere)
 	assert.True(t, ok)
 	expectedUUID := uuid.MustParse("550e8400-e29b-41d4-a716-446655440000")
 	assert.Equal(t, expectedUUID, basicCond.GetValue())

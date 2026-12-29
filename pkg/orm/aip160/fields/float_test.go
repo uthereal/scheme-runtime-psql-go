@@ -18,18 +18,30 @@ type mockFloatSubject struct {
 	LteFunc func(float64) string
 }
 
-func (m mockFloatSubject) Eq(val float64) string  { return m.EqFunc(val) }
-func (m mockFloatSubject) Neq(val float64) string { return m.NeqFunc(val) }
-func (m mockFloatSubject) Gt(val float64) string  { return m.GtFunc(val) }
-func (m mockFloatSubject) Gte(val float64) string { return m.GteFunc(val) }
-func (m mockFloatSubject) Lt(val float64) string  { return m.LtFunc(val) }
-func (m mockFloatSubject) Lte(val float64) string { return m.LteFunc(val) }
+func (m mockFloatSubject) Eq(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
+}
+func (m mockFloatSubject) Neq(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
+}
+func (m mockFloatSubject) Gt(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GtFunc(val))
+}
+func (m mockFloatSubject) Gte(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GteFunc(val))
+}
+func (m mockFloatSubject) Lt(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LtFunc(val))
+}
+func (m mockFloatSubject) Lte(val float64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LteFunc(val))
+}
 
 func Test_FloatField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockFloatSubject{}
-	f := NewFloatField[float64, string](subject)
+	f := NewFloatField(subject)
 	assert.Equal(t, contract.TypeFloat, f.Type())
 }
 
@@ -37,7 +49,7 @@ func Test_FloatField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockFloatSubject{}
-	f := NewFloatField[float64, string](subject)
+	f := NewFloatField(subject)
 
 	filter, err := aip160.ParseFilter("id = 12.34")
 	assert.NoError(t, err)
@@ -59,7 +71,7 @@ func Test_FloatField_BuildCondition(t *testing.T) {
 		LtFunc:  func(v float64) string { return "lt" },
 		LteFunc: func(v float64) string { return "lte" },
 	}
-	f := NewFloatField[float64, string](subject)
+	f := NewFloatField(subject)
 
 	filter, err := aip160.ParseFilter("id = 12.34")
 	assert.NoError(t, err)
@@ -72,7 +84,7 @@ func Test_FloatField_BuildCondition(t *testing.T) {
 	} {
 		cond, err := f.BuildCondition(op, arg)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, cond)
+		assert.NotEmpty(t, unwrapTagWhere(cond))
 	}
 
 	// Test unsupported operator

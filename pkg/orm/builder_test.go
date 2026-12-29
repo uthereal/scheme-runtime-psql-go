@@ -26,79 +26,81 @@ type dummyDecimalSubject struct{}
 // Eq performs an equal comparison.
 func (d dummyDecimalSubject) Eq(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpEqual,
 		Value:    val,
-	}
+	})
 }
 
 // Neq performs a not-equal comparison.
 func (d dummyDecimalSubject) Neq(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpNotEqual,
 		Value:    val,
-	}
+	})
 }
 
 // Gt performs a greater-than comparison.
 func (d dummyDecimalSubject) Gt(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpGreaterThan,
 		Value:    val,
-	}
+	})
 }
 
 // Gte performs a greater-than-or-equal comparison.
 func (d dummyDecimalSubject) Gte(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpGreaterThanOrEqual,
 		Value:    val,
-	}
+	})
 }
 
 // Lt performs a less-than comparison.
 func (d dummyDecimalSubject) Lt(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpLessThan,
 		Value:    val,
-	}
+	})
 }
 
 // Lte performs a less-than-or-equal comparison.
 func (d dummyDecimalSubject) Lte(
 	val pgtype.Numeric,
-) contract.Where {
-	return where.BasicWhere{
+) contract.ModelWhere[testModel] {
+	return where.Bind[testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpLessThanOrEqual,
 		Value:    val,
-	}
+	})
 }
 
 func Test_QueryBuilder_ColumnsAST(t *testing.T) {
 	t.Parallel()
 
 	// 1. Base Column Check
-	eqCond := testSchema.Email.Eq("test@example.com").(where.BasicWhere)
+	eqCond := testSchema.Email.Eq(
+		"test@example.com",
+	).WhereClause().(where.BasicWhere)
 	assert.Equal(t, "email", eqCond.Column)
 	assert.Equal(t, contract.OpEqual, eqCond.Operator)
 	assert.Equal(t, "test@example.com", eqCond.Value)
 
-	inCond := testSchema.Email.In("a", "b").(where.InWhere)
+	inCond := testSchema.Email.In("a", "b").WhereClause().(where.InWhere)
 	assert.Equal(t, "email", inCond.Column)
 	require.Len(t, inCond.Values, 2)
 	assert.Equal(t, "a", inCond.Values[0])
@@ -107,17 +109,21 @@ func Test_QueryBuilder_ColumnsAST(t *testing.T) {
 
 	// 2. Nullable Pointer Checks (EqPtr / NeqPtr)
 	someAge := 25
-	ageCondVal := testSchema.Age.EqPtr(&someAge).(where.BasicWhere)
+	ageCondVal := testSchema.Age.EqPtr(&someAge).WhereClause().(where.BasicWhere)
 	assert.Equal(t, "age", ageCondVal.Column)
 	assert.Equal(t, contract.OpEqual, ageCondVal.Operator)
 	assert.Equal(t, 25, ageCondVal.Value)
 
 	// 3. String wildcard methods
-	containsCond := testSchema.Email.Contains("example").(where.BasicWhere)
+	containsCond := testSchema.Email.Contains(
+		"example",
+	).WhereClause().(where.BasicWhere)
 	assert.Equal(t, contract.OpLike, containsCond.Operator)
 	assert.Equal(t, "%example%", containsCond.Value)
 
-	prefixCond := testSchema.Email.HasPrefix("admin").(where.BasicWhere)
+	prefixCond := testSchema.Email.HasPrefix(
+		"admin",
+	).WhereClause().(where.BasicWhere)
 	assert.Equal(t, contract.OpLike, prefixCond.Operator)
 	assert.Equal(t, "admin%", prefixCond.Value)
 }
@@ -379,22 +385,16 @@ func Test_QueryBuilder_OrderByAip132(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	mapColumnNameToOrderFunc := map[string]func(
-		direction contract.SortDirection,
-	) contract.Order{
-		"id": func(dir contract.SortDirection) contract.Order {
-			return order.ColumnOrder{Column: "id", Direction: dir}
-		},
-		"email": func(dir contract.SortDirection) contract.Order {
-			return order.ColumnOrder{Column: "email", Direction: dir}
-		},
+	mapColumnNameToOrderFunc := map[string]OrderFunc[testModel]{
+		"id":    testSchema.ID.Order,
+		"email": testSchema.Email.Order,
 		"settings.profile.age": func(
-			dir contract.SortDirection,
-		) contract.Order {
-			return order.RawOrder{
+			dir SortDirection,
+		) contract.ModelOrder[testModel] {
+			return order.Bind[testModel](order.RawOrder{
 				Sql:       "(settings -> 'profile' ->> 'age')::INTEGER",
 				Direction: dir,
-			}
+			})
 		},
 	}
 
@@ -494,48 +494,27 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	globalFields := []contract.Aip160Field[contract.Where]{
-		fields.NewStringField[
-			string,
-			contract.Where,
-		](testSchema.Name),
-		fields.NewStringField[
-			string,
-			contract.Where,
-		](testSchema.Email),
+	globalFields := []Aip160Field[testModel]{
+		fields.NewStringField(testSchema.Name),
+		fields.NewStringField(testSchema.Email),
 	}
 
-	singleGlobalField := []contract.Aip160Field[contract.Where]{
-		fields.NewStringField[
-			string,
-			contract.Where,
-		](testSchema.Email),
+	singleGlobalField := []Aip160Field[testModel]{
+		fields.NewStringField(testSchema.Email),
 	}
 
-	type fieldMap = map[string]contract.Aip160Field[contract.Where]
+	type fieldMap = map[string]Aip160Field[testModel]
 	mapColumnNameToAip160Field := fieldMap{
-		"id": fields.NewIntegerField[
-			int64,
-			contract.Where,
-		](testSchema.ID),
-		"name": fields.NewStringField[
-			string,
-			contract.Where,
-		](testSchema.Name),
-		"email": fields.NewStringField[
-			string,
-			contract.Where,
-		](testSchema.Email),
-		"price": fields.NewDecimalField[
-			pgtype.Numeric,
-			contract.Where,
-		](dummyDecimalSubject{}),
+		"id":    fields.NewIntegerField(testSchema.ID),
+		"name":  fields.NewStringField(testSchema.Name),
+		"email": fields.NewStringField(testSchema.Email),
+		"price": fields.NewDecimalField(dummyDecimalSubject{}),
 	}
 
 	successTests := []struct {
 		name             string
 		filter           string
-		globals          []contract.Aip160Field[contract.Where]
+		globals          []Aip160Field[testModel]
 		expectedSql      string
 		expectedBindings []any
 	}{
@@ -659,7 +638,7 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 	errorTests := []struct {
 		name          string
 		filter        string
-		globals       []contract.Aip160Field[contract.Where]
+		globals       []Aip160Field[testModel]
 		expectedError string
 	}{
 		{
@@ -707,26 +686,20 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 		{
 			name:   "Global search with non-string field in globalFields",
 			filter: `"alice@example.com"`,
-			globals: []contract.Aip160Field[contract.Where]{
-				fields.NewIntegerField[
-					int64,
-					contract.Where,
-				](testSchema.ID),
+			globals: []Aip160Field[testModel]{
+				fields.NewIntegerField(testSchema.ID),
 			},
 			expectedError: "failed to build global condition",
 		},
 		{
 			name:   "Global search build condition error",
 			filter: `"alice@example.com"`,
-			globals: []contract.Aip160Field[contract.Where]{
-				fields.NewRelatedField[contract.Where](
-					fields.NewStringField[
-						string,
-						contract.Where,
-					](testSchema.Email),
+			globals: []Aip160Field[testModel]{
+				fields.NewRelatedField(
+					fields.NewStringField(testSchema.Email),
 					func(
-						_ contract.Where,
-					) (contract.Where, error) {
+						_ contract.ModelWhere[testModel],
+					) (contract.ModelWhere[testModel], error) {
 						return nil, errors.New("related mapper error")
 					},
 				),
@@ -859,11 +832,13 @@ func Test_QueryBuilder_Fluent(t *testing.T) {
 	qb2 := qb.Distinct()
 	assert.True(t, qb2.IsDistinct())
 
-	qb3 := qb.GroupBy("email", "id")
+	qb3 := qb.GroupBy(testSchema.Email, testSchema.ID)
 	assert.Equal(t, []string{"email", "id"}, qb3.GetGroups())
 
 	qb4 := qb.Having(testSchema.ID.Gt(10))
 	assert.Len(t, qb4.GetHavings(), 1)
+	qb.Having(nil)
+	assert.Len(t, qb.GetHavings(), 1)
 }
 
 func Test_QueryBuilder_OrderBy(t *testing.T) {
@@ -876,8 +851,11 @@ func Test_QueryBuilder_OrderBy(t *testing.T) {
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	o := order.ColumnOrder{Column: "id", Direction: contract.SortAsc}
+	o := order.Bind[testModel](
+		order.ColumnOrder{Column: "id", Direction: SortAsc},
+	)
 	qb.OrderBy(o)
+	qb.OrderBy(nil)
 	assert.Len(t, qb.GetOrders(), 1)
 }
 
@@ -2119,7 +2097,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		keyCols   []contract.Column[testModel]
 		dir       contract.SortDirection
 		pageSize  uint64
-		wheres    []contract.Where
+		wheres    []contract.ModelWhere[testModel]
 		pages     []*mockRows
 		stopAfter int
 		wantIDs   []int64
@@ -2202,9 +2180,13 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 			keyCols:  []contract.Column[testModel]{testSchema.ID},
 			dir:      contract.SortAsc,
 			pageSize: 1,
-			wheres: []contract.Where{
+			wheres: []contract.ModelWhere[testModel]{
 				testSchema.Email.Eq("a@example.com"),
-				testSchema.Email.Eq("b@example.com").WithBoolean(contract.BoolOr),
+				where.Bind[testModel](
+					testSchema.Email.Eq(
+						"b@example.com",
+					).WhereClause().WithBoolean(contract.BoolOr),
+				),
 			},
 			pages: []*mockRows{
 				{
@@ -2496,19 +2478,4 @@ func Test_QueryBuilder_AdditionalCoverage(t *testing.T) {
 		cloned.aggregate.Column = "id"
 		assert.Equal(t, "*", qb.aggregate.Column)
 	})
-}
-
-func Test_QueryBuilder_AsOrder(t *testing.T) {
-	t.Parallel()
-
-	compiler := grammar.NewPostgresGrammar()
-	sub := NewQueryBuilder[testModel, testMutator](
-		nil, compiler, testTable, testModelHydrate, testMutatorDehydrate,
-	).Select(testTable.DefaultColumns[0]).Limit(1)
-
-	ord := sub.AsOrder(contract.SortDesc)
-	subOrd, ok := ord.(order.SubQueryOrder)
-	require.True(t, ok)
-	assert.Equal(t, sub, subOrd.Query)
-	assert.Equal(t, contract.SortDesc, subOrd.Direction)
 }

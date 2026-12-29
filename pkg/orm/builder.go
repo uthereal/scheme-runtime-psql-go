@@ -7,9 +7,17 @@ import (
 	"slices"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
-	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
+
+// SortDirection aliases contract.SortDirection for query ordering.
+type SortDirection = contract.SortDirection
+
+// SortAsc represents ascending sort order (ASC).
+const SortAsc = contract.SortAsc
+
+// SortDesc represents descending sort order (DESC).
+const SortDesc = contract.SortDesc
 
 // QueryBuilder compiles and executes SQL queries for a specific Model.
 type QueryBuilder[Model any, Mutator any] struct {
@@ -282,19 +290,27 @@ func (qb *QueryBuilder[Model, Mutator]) Offset(
 	return qb
 }
 
-// Where appends any valid Where clause.
+// Where appends a Model-bound WHERE predicate to the query.
 func (qb *QueryBuilder[Model, Mutator]) Where(
-	w contract.Where,
+	w contract.ModelWhere[Model],
 ) *QueryBuilder[Model, Mutator] {
-	qb.wheres = append(qb.wheres, w)
+	if w == nil || w.WhereClause() == nil {
+		return qb
+	}
+
+	qb.wheres = append(qb.wheres, w.WhereClause())
 	return qb
 }
 
-// OrderBy appends any valid Order clause.
+// OrderBy appends a Model-bound ORDER BY clause to the query.
 func (qb *QueryBuilder[Model, Mutator]) OrderBy(
-	o contract.Order,
+	o contract.ModelOrder[Model],
 ) *QueryBuilder[Model, Mutator] {
-	qb.orders = append(qb.orders, o)
+	if o == nil || o.OrderClause() == nil {
+		return qb
+	}
+
+	qb.orders = append(qb.orders, o.OrderClause())
 	return qb
 }
 
@@ -315,30 +331,27 @@ func (qb *QueryBuilder[Model, Mutator]) Distinct() *QueryBuilder[
 	return qb
 }
 
-// GroupBy adds columns to group the query results by.
+// GroupBy adds Model-bound columns to group the query results by.
 func (qb *QueryBuilder[Model, Mutator]) GroupBy(
-	columns ...string,
+	columns ...contract.Column[Model],
 ) *QueryBuilder[Model, Mutator] {
-	qb.groups = append(qb.groups, columns...)
-	return qb
-}
-
-// Having appends a condition for filtering grouped results.
-func (qb *QueryBuilder[Model, Mutator]) Having(
-	w contract.Where,
-) *QueryBuilder[Model, Mutator] {
-	qb.havings = append(qb.havings, w)
-	return qb
-}
-
-// AsOrder wraps this query as a scalar subquery ORDER BY clause.
-func (qb *QueryBuilder[Model, Mutator]) AsOrder(
-	dir contract.SortDirection,
-) contract.Order {
-	return order.SubQueryOrder{
-		Query:     qb,
-		Direction: dir,
+	for _, col := range columns {
+		qb.groups = append(qb.groups, col.ColumnName())
 	}
+
+	return qb
+}
+
+// Having appends a Model-bound HAVING predicate for grouped results.
+func (qb *QueryBuilder[Model, Mutator]) Having(
+	w contract.ModelWhere[Model],
+) *QueryBuilder[Model, Mutator] {
+	if w == nil || w.WhereClause() == nil {
+		return qb
+	}
+
+	qb.havings = append(qb.havings, w.WhereClause())
+	return qb
 }
 
 // nestWheres groups where conditions into a nested where clause joined by

@@ -10,39 +10,39 @@ import (
 )
 
 // stringField represents a filter field for string columns.
-type stringField[T ~string, R any] struct {
-	subject contract.Aip160StringSubject[T, R]
+type stringField[Model any, T ~string] struct {
+	subject contract.Aip160StringSubject[Model, T]
 }
 
 // NewStringField creates a new filter field for string-like columns.
-func NewStringField[T ~string, R any](
-	subject contract.Aip160StringSubject[T, R],
-) contract.Aip160Field[R] {
-	return &stringField[T, R]{subject: subject}
+func NewStringField[Model any, T ~string](
+	subject contract.Aip160StringSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &stringField[Model, T]{subject: subject}
 }
 
 // Type returns the field type.
-func (f *stringField[T, R]) Type() contract.Aip160FieldType {
+func (f *stringField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeString
 }
 
 // ValidateArg validates that the provided argument can be coerced to a
 // string.
-func (f *stringField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *stringField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := ormaip160.CoerceArgToStringConstant(arg)
 	return err
 }
 
 // BuildCondition builds an AIP-160 filter condition for a string field.
-func (f *stringField[T, R]) BuildCondition(
+func (f *stringField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	val, err := ormaip160.CoerceArgToStringConstant(arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	switch op {
 	case contract.OpEq:
 		return f.subject.Eq(T(val)), nil
@@ -51,7 +51,7 @@ func (f *stringField[T, R]) BuildCondition(
 	case contract.OpHas:
 		return f.subject.ContainsFold(val), nil
 	default:
-		return zero, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"unsupported operator %q for string field",
 			op,
 		)

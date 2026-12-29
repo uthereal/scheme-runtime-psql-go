@@ -17,6 +17,14 @@ import (
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
+// pivotQueryState provides a minimal QueryStateProvider for compiling
+// correlated EXISTS checks against a BelongsToMany pivot table.
+type pivotQueryState struct {
+	schemaName string
+	tableName  string
+	wheres     []contract.Where
+}
+
 // BelongsToMany represents an N:N relationship linked via a pivot table.
 type BelongsToMany[
 	ParentModel any,
@@ -31,6 +39,8 @@ type BelongsToMany[
 	PivotForeignKeyToParent string
 	// PivotForeignKeyToChild is the pivot column referencing the child.
 	PivotForeignKeyToChild string
+	// LocalKeyColumn is the parent table column matched against pivot.
+	LocalKeyColumn contract.Column[ParentModel]
 	// ChildForeignKeyColumn is the child table column matched against pivot.
 	ChildForeignKeyColumn contract.Column[ChildModel]
 	// ChildQueryFactory constructs a child QueryBuilder bound to db.
@@ -47,6 +57,83 @@ type BelongsToMany[
 	Customizers []func(
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator]
+}
+
+var _ contract.FilterableRelation[any, any] = BelongsToMany[
+	any, any, contract.Mutator,
+]{}
+
+// GetSchemaName returns the pivot table schema name.
+func (p pivotQueryState) GetSchemaName() string {
+	return p.schemaName
+}
+
+// GetTableName returns the pivot table name.
+func (p pivotQueryState) GetTableName() string {
+	return p.tableName
+}
+
+// GetDefaultColumns returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetDefaultColumns() []string {
+	return nil
+}
+
+// GetSelectedColumns returns nil so pivot EXISTS subqueries project *.
+func (p pivotQueryState) GetSelectedColumns() []string {
+	return nil
+}
+
+// IsDistinct returns false for pivot EXISTS subqueries.
+func (p pivotQueryState) IsDistinct() bool {
+	return false
+}
+
+// GetAggregate returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetAggregate() *contract.AggregateState {
+	return nil
+}
+
+// GetWheres returns the pivot correlation predicates.
+func (p pivotQueryState) GetWheres() []contract.Where {
+	return p.wheres
+}
+
+// GetOrders returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetOrders() []contract.Order {
+	return nil
+}
+
+// GetGroups returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetGroups() []string {
+	return nil
+}
+
+// GetHavings returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetHavings() []contract.Where {
+	return nil
+}
+
+// GetLimit returns unset limit for pivot EXISTS subqueries.
+func (p pivotQueryState) GetLimit() (uint64, bool) {
+	return 0, false
+}
+
+// GetOffset returns unset offset for pivot EXISTS subqueries.
+func (p pivotQueryState) GetOffset() (uint64, bool) {
+	return 0, false
+}
+
+// GetColumnCastAndTypedSlice returns empty cast metadata for pivot queries.
+func (p pivotQueryState) GetColumnCastAndTypedSlice(
+	_ string,
+	slice []any,
+) (cast string, typed any, isArray bool) {
+	return "", slice, false
+}
+
+// GetOnConflict returns nil for pivot EXISTS subqueries.
+func (p pivotQueryState) GetOnConflict() *contract.OnConflictClause {
+	return nil
 }
 
 // Customise appends a query customizer to the relationship.
@@ -74,13 +161,53 @@ func (r BelongsToMany[
 	ChildModel,
 	ChildModelMutator,
 ]) Where(
-	w contract.Where,
+	w contract.ModelWhere[ChildModel],
 ) BelongsToMany[ParentModel, ChildModel, ChildModelMutator] {
 	return r.Customise(func(
 		qb *orm.QueryBuilder[ChildModel, ChildModelMutator],
 	) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
 		return qb.Where(w)
 	})
+}
+
+// Exists returns a correlated EXISTS predicate on ParentModel traversing the
+// pivot and child tables.
+func (r BelongsToMany[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) Exists() contract.ModelWhere[ParentModel] {
+	return where.Bind[ParentModel](where.ExistsWhere{
+		Query:   r.buildExistsQuery(),
+		Not:     false,
+		Boolean: contract.BoolAnd,
+	})
+}
+
+// NotExists returns a correlated NOT EXISTS predicate on ParentModel
+// traversing the pivot and child tables.
+func (r BelongsToMany[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) NotExists() contract.ModelWhere[ParentModel] {
+	return where.Bind[ParentModel](where.ExistsWhere{
+		Query:   r.buildExistsQuery(),
+		Not:     true,
+		Boolean: contract.BoolAnd,
+	})
+}
+
+// WhereChildExists returns a correlated EXISTS predicate on ParentModel
+// requiring at least one related ChildModel matching w.
+func (r BelongsToMany[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) WhereChildExists(
+	w contract.ModelWhere[ChildModel],
+) contract.ModelWhere[ParentModel] {
+	return r.Where(w).Exists()
 }
 
 // Constrain allows customizing the relation's nested query builder inline.
@@ -96,16 +223,19 @@ func (r BelongsToMany[
 	return r.Customise(callback)
 }
 
-// GetRelationQuery returns the underlying child sub-query state provider.
+// resolveChildQuery builds a cloned child QueryBuilder with customizers.
 func (r BelongsToMany[
 	ParentModel,
 	ChildModel,
 	ChildModelMutator,
-]) GetRelationQuery() contract.QueryStateProvider {
+]) resolveChildQuery(
+	db contract.DB,
+) *orm.QueryBuilder[ChildModel, ChildModelMutator] {
 	if r.ChildQueryFactory == nil {
 		return nil
 	}
-	rawQb := r.ChildQueryFactory(nil)
+
+	rawQb := r.ChildQueryFactory(db)
 	if rawQb == nil {
 		return nil
 	}
@@ -117,7 +247,99 @@ func (r BelongsToMany[
 		}
 		qb = customizer(qb)
 	}
+
 	return qb
+}
+
+// GetRelationQuery returns the underlying child sub-query state provider.
+func (r BelongsToMany[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) GetRelationQuery() contract.QueryStateProvider {
+	qb := r.resolveChildQuery(nil)
+	if qb == nil {
+		return nil
+	}
+
+	return qb
+}
+
+// buildExistsQuery builds the correlated child+pivot QueryStateProvider for
+// Exists, NotExists, and WhereChildExists.
+func (r BelongsToMany[
+	ParentModel,
+	ChildModel,
+	ChildModelMutator,
+]) buildExistsQuery() contract.QueryStateProvider {
+	qb := r.resolveChildQuery(nil)
+	if qb == nil ||
+		r.LocalKeyColumn == nil ||
+		r.ChildForeignKeyColumn == nil ||
+		r.PivotTable == "" ||
+		r.PivotForeignKeyToParent == "" ||
+		r.PivotForeignKeyToChild == "" {
+		return nil
+	}
+
+	parentSchema, parentTable := splitColumnQualifier(
+		r.LocalKeyColumn, r.LocalKeyColumn.ColumnName(),
+	)
+	childSchema := qb.GetSchemaName()
+	childTable := qb.GetTableName()
+	if childTable == "" {
+		childSchema, childTable = splitColumnQualifier(
+			r.ChildForeignKeyColumn, r.ChildForeignKeyColumn.ColumnName(),
+		)
+	}
+
+	var alias string
+	if childTable != "" &&
+		childSchema == parentSchema &&
+		childTable == parentTable {
+		alias = selfRelationAlias
+	}
+
+	pivotSchema, pivotTable := resolvePivotSchemaAndTable(
+		r.PivotSchema, r.PivotTable,
+	)
+	childRef := qualifyChildColumn(
+		alias, childSchema, childTable, r.ChildForeignKeyColumn,
+	)
+	pivotExists := where.ExistsWhere{
+		Query: pivotQueryState{
+			schemaName: pivotSchema,
+			tableName:  pivotTable,
+			wheres: []contract.Where{
+				where.ColumnWhere{
+					First: qualifyTableColumn(
+						pivotSchema, pivotTable, r.PivotForeignKeyToParent,
+					),
+					Operator: contract.OpEqual,
+					Second:   r.LocalKeyColumn.QualifiedColumnName(),
+					Boolean:  contract.BoolAnd,
+				},
+				where.ColumnWhere{
+					First: qualifyTableColumn(
+						pivotSchema, pivotTable, r.PivotForeignKeyToChild,
+					),
+					Operator: contract.OpEqual,
+					Second:   childRef,
+					Boolean:  contract.BoolAnd,
+				},
+			},
+		},
+		Not:     false,
+		Boolean: contract.BoolAnd,
+	}
+
+	return correlatedQueryState{
+		base:  qb,
+		alias: alias,
+		wheres: mergeCorrelatedWheres(
+			qb.GetWheres(), []contract.Where{pivotExists},
+		),
+	}
 }
 
 // EagerLoad loads relation records via pivot table and assigns them to parents.
@@ -227,23 +449,16 @@ func (r BelongsToMany[
 		return nil
 	}
 
-	rawQb := r.ChildQueryFactory(db)
-	if rawQb == nil {
+	qb := r.resolveChildQuery(db)
+	if qb == nil {
 		return errors.New("relation child query factory returned nil")
 	}
-	qb := rawQb.Clone()
-	for _, customizer := range r.Customizers {
-		if customizer == nil {
-			continue
-		}
-		qb = customizer(qb)
-	}
 
-	qb.Where(where.InWhere{
+	qb.Where(where.Bind[ChildModel](where.InWhere{
 		Column:  r.ChildForeignKeyColumn.ColumnName(),
 		Values:  childKeys,
 		Boolean: contract.BoolAnd,
-	})
+	}))
 
 	children, err := qb.Get(ctx)
 	if err != nil {
@@ -273,6 +488,21 @@ func (r BelongsToMany[
 	}
 
 	return nil
+}
+
+// resolvePivotSchemaAndTable splits a dot-qualified pivot table when
+// pivotSchema is empty.
+func resolvePivotSchemaAndTable(
+	pivotSchema string, pivotTable string,
+) (schema string, table string) {
+	if pivotSchema == "" {
+		s, t, hasDot := strings.Cut(pivotTable, ".")
+		if hasDot {
+			return s, t
+		}
+	}
+
+	return pivotSchema, pivotTable
 }
 
 // sanitizePivotTable quotes a pivot table identifier with optional schema.

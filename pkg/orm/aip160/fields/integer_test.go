@@ -18,18 +18,30 @@ type mockIntSubject struct {
 	LteFunc func(int64) string
 }
 
-func (m mockIntSubject) Eq(val int64) string  { return m.EqFunc(val) }
-func (m mockIntSubject) Neq(val int64) string { return m.NeqFunc(val) }
-func (m mockIntSubject) Gt(val int64) string  { return m.GtFunc(val) }
-func (m mockIntSubject) Gte(val int64) string { return m.GteFunc(val) }
-func (m mockIntSubject) Lt(val int64) string  { return m.LtFunc(val) }
-func (m mockIntSubject) Lte(val int64) string { return m.LteFunc(val) }
+func (m mockIntSubject) Eq(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
+}
+func (m mockIntSubject) Neq(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
+}
+func (m mockIntSubject) Gt(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GtFunc(val))
+}
+func (m mockIntSubject) Gte(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GteFunc(val))
+}
+func (m mockIntSubject) Lt(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LtFunc(val))
+}
+func (m mockIntSubject) Lte(val int64) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LteFunc(val))
+}
 
 func Test_IntegerField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockIntSubject{}
-	f := NewIntegerField[int64, string](subject)
+	f := NewIntegerField(subject)
 	assert.Equal(t, contract.TypeInt, f.Type())
 }
 
@@ -37,7 +49,7 @@ func Test_IntegerField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockIntSubject{}
-	f := NewIntegerField[int64, string](subject)
+	f := NewIntegerField(subject)
 
 	filter, err := aip160.ParseFilter("id = 1234")
 	assert.NoError(t, err)
@@ -59,7 +71,7 @@ func Test_IntegerField_BuildCondition(t *testing.T) {
 		LtFunc:  func(v int64) string { return "lt" },
 		LteFunc: func(v int64) string { return "lte" },
 	}
-	f := NewIntegerField[int64, string](subject)
+	f := NewIntegerField(subject)
 
 	filter, err := aip160.ParseFilter("id = 1234")
 	assert.NoError(t, err)
@@ -72,7 +84,7 @@ func Test_IntegerField_BuildCondition(t *testing.T) {
 	} {
 		cond, err := f.BuildCondition(op, arg)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, cond)
+		assert.NotEmpty(t, unwrapTagWhere(cond))
 	}
 
 	// Test unsupported operator

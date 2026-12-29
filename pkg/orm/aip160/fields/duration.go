@@ -10,37 +10,37 @@ import (
 )
 
 // durationField is a filter field for duration columns.
-type durationField[T time.Duration, R any] struct {
-	subject contract.Aip160DurationSubject[T, R]
+type durationField[Model any, T time.Duration] struct {
+	subject contract.Aip160DurationSubject[Model, T]
 }
 
 // NewDurationField creates a new filter field for duration columns.
-func NewDurationField[T time.Duration, R any](
-	subject contract.Aip160DurationSubject[T, R],
-) contract.Aip160Field[R] {
-	return &durationField[T, R]{subject: subject}
+func NewDurationField[Model any, T time.Duration](
+	subject contract.Aip160DurationSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &durationField[Model, T]{subject: subject}
 }
 
 // Type returns the AIP-160 field type for this field.
-func (f *durationField[T, R]) Type() contract.Aip160FieldType {
+func (f *durationField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeDuration
 }
 
 // ValidateArg validates whether the provided argument is a valid duration.
-func (f *durationField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *durationField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := ormaip160.CoerceArgToDurationConstant(arg)
 	return err
 }
 
 // BuildCondition builds the query condition for the duration field.
-func (f *durationField[T, R]) BuildCondition(
+func (f *durationField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	val, err := ormaip160.CoerceArgToDurationConstant(arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	return buildOrderedCondition(f.subject, op, T(val), "duration")
 }

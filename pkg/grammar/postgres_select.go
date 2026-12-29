@@ -89,14 +89,24 @@ func (g *PostgresGrammar) compileColumns(
 	return fmt.Sprintf("SELECT %s", columnsSql)
 }
 
-// compileFrom compiles the FROM table segment.
+// compileFrom compiles the FROM table segment with an optional table alias.
 func (g *PostgresGrammar) compileFrom(
 	state contract.QueryStateProvider,
 ) string {
-	return fmt.Sprintf(
-		"FROM %s",
-		sanitizeTable(state.GetSchemaName(), state.GetTableName()),
-	)
+	table := sanitizeTable(state.GetSchemaName(), state.GetTableName())
+	aliasProvider, ok := state.(contract.TableAliasProvider)
+	if ok {
+		alias := aliasProvider.GetTableAlias()
+		if alias != "" {
+			return fmt.Sprintf(
+				"FROM %s AS %s",
+				table,
+				sanitizeIdentifier(alias),
+			)
+		}
+	}
+
+	return fmt.Sprintf("FROM %s", table)
 }
 
 // compileGroups compiles query GROUP BY columns.

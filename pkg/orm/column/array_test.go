@@ -20,7 +20,7 @@ func Test_ArrayColumn_Predicates(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		got    contract.Where
+		got    contract.ModelWhere[any]
 		wantOp contract.ComparisonOperator
 	}{
 		{name: "Contains", got: c.Contains(vals), wantOp: contract.OpArrayContains},
@@ -37,7 +37,7 @@ func Test_ArrayColumn_Predicates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			bw, ok := tt.got.(where.BasicWhere)
+			bw, ok := tt.got.WhereClause().(where.BasicWhere)
 			require.True(t, ok)
 			assert.Equal(t, "arr", bw.Column)
 			assert.Equal(t, tt.wantOp, bw.Operator)

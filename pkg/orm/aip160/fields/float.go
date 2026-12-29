@@ -7,37 +7,37 @@ import (
 )
 
 // floatField is a filter field for float-like columns.
-type floatField[T contract.Float, R any] struct {
-	subject contract.Aip160NumericSubject[T, R]
+type floatField[Model any, T contract.Float] struct {
+	subject contract.Aip160NumericSubject[Model, T]
 }
 
 // NewFloatField creates a new filter field for float-like columns.
-func NewFloatField[T contract.Float, R any](
-	subject contract.Aip160NumericSubject[T, R],
-) contract.Aip160Field[R] {
-	return &floatField[T, R]{subject: subject}
+func NewFloatField[Model any, T contract.Float](
+	subject contract.Aip160NumericSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &floatField[Model, T]{subject: subject}
 }
 
 // Type returns the AIP-160 field type for this field.
-func (f *floatField[T, R]) Type() contract.Aip160FieldType {
+func (f *floatField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeFloat
 }
 
 // ValidateArg validates whether the provided argument is a valid float in T.
-func (f *floatField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *floatField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := parseTypedFloat[T](arg)
 	return err
 }
 
 // BuildCondition builds the query condition for the float field.
-func (f *floatField[T, R]) BuildCondition(
+func (f *floatField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	val, err := parseTypedFloat[T](arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	return buildOrderedCondition(f.subject, op, val, "float")
 }

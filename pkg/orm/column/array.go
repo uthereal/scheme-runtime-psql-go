@@ -35,26 +35,34 @@ func (ac ArrayColumn[Model, Elem]) IsArray() bool {
 
 // Contains returns a condition checking if the array contains all
 // specified values.
-func (ac ArrayColumn[Model, Elem]) Contains(vals []Elem) contract.Where {
-	return basicWhere(ac.Name, contract.OpArrayContains, vals)
+func (ac ArrayColumn[Model, Elem]) Contains(
+	vals []Elem,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](ac.Name, contract.OpArrayContains, vals)
 }
 
 // Overlaps returns a condition checking if the array shares any
 // elements with the specified values.
-func (ac ArrayColumn[Model, Elem]) Overlaps(vals []Elem) contract.Where {
-	return basicWhere(ac.Name, contract.OpArrayOverlap, vals)
+func (ac ArrayColumn[Model, Elem]) Overlaps(
+	vals []Elem,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](ac.Name, contract.OpArrayOverlap, vals)
 }
 
 // ContainedBy returns a condition checking if the array is contained by
 // the specified values.
-func (ac ArrayColumn[Model, Elem]) ContainedBy(vals []Elem) contract.Where {
-	return basicWhere(ac.Name, contract.OpArrayContainedBy, vals)
+func (ac ArrayColumn[Model, Elem]) ContainedBy(
+	vals []Elem,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](ac.Name, contract.OpArrayContainedBy, vals)
 }
 
 // Concat returns a condition checking if concatenating elements matches the
 // given array.
-func (ac ArrayColumn[Model, Elem]) Concat(vals []Elem) contract.Where {
-	return basicWhere(ac.Name, contract.OpArrayConcat, vals)
+func (ac ArrayColumn[Model, Elem]) Concat(
+	vals []Elem,
+) contract.ModelWhere[Model] {
+	return basicWhere[Model](ac.Name, contract.OpArrayConcat, vals)
 }
 
 // isNilArrayValue reports whether v is nil or a typed-nil *[]Elem.

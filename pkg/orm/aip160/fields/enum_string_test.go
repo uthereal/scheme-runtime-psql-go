@@ -15,25 +15,25 @@ type mockEnumStringSubject struct {
 	NeqFunc func(string) string
 }
 
-func (m mockEnumStringSubject) Eq(val string) string {
-	return m.EqFunc(val)
+func (m mockEnumStringSubject) Eq(val string) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
 
-func (m mockEnumStringSubject) Neq(val string) string {
-	return m.NeqFunc(val)
+func (m mockEnumStringSubject) Neq(val string) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
 
 func Test_EnumStringField_Type(t *testing.T) {
 	t.Parallel()
 
-	f := NewStringEnumField[string, string](mockEnumStringSubject{})
+	f := NewStringEnumField(mockEnumStringSubject{})
 	assert.Equal(t, contract.TypeEnum, f.Type())
 }
 
 func Test_EnumStringField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
-	f := NewStringEnumField[string, string](mockEnumStringSubject{})
+	f := NewStringEnumField(mockEnumStringSubject{})
 	filter, err := aip160.ParseFilter(`id = "foo"`)
 	require.NoError(t, err)
 	seq := filter.Expression.Sequences[0]
@@ -49,7 +49,7 @@ func Test_EnumStringField_BuildCondition(t *testing.T) {
 		EqFunc:  func(v string) string { return "eq:" + v },
 		NeqFunc: func(v string) string { return "neq:" + v },
 	}
-	f := NewStringEnumField[string, string](subject)
+	f := NewStringEnumField(subject)
 
 	filter, err := aip160.ParseFilter(`id = "foo"`)
 	require.NoError(t, err)
@@ -58,11 +58,11 @@ func Test_EnumStringField_BuildCondition(t *testing.T) {
 
 	cond, err := f.BuildCondition(contract.OpEq, arg)
 	require.NoError(t, err)
-	assert.Equal(t, "eq:foo", cond)
+	assert.Equal(t, "eq:foo", unwrapTagWhere(cond))
 
 	cond, err = f.BuildCondition(contract.OpNotEq, arg)
 	require.NoError(t, err)
-	assert.Equal(t, "neq:foo", cond)
+	assert.Equal(t, "neq:foo", unwrapTagWhere(cond))
 
 	_, err = f.BuildCondition(contract.OpGt, arg)
 	assert.Error(t, err)
@@ -82,7 +82,7 @@ func Test_NewMappedStringEnumField(t *testing.T) {
 		"ITEM_TYPE_WEAPON": "weapon",
 		"weapon":           "weapon",
 	}
-	f := NewMappedStringEnumField[string, string](subject, mapInputToValue)
+	f := NewMappedStringEnumField(subject, mapInputToValue)
 	mapInputToValue["mutated"] = "mutated"
 
 	parseArg := func(t *testing.T, expr string) *aip160.Arg {
@@ -128,7 +128,7 @@ func Test_NewMappedStringEnumField(t *testing.T) {
 			assert.NoError(t, f.ValidateArg(arg))
 			got, err := f.BuildCondition(tt.op, arg)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, unwrapTagWhere(got))
 		})
 	}
 
@@ -152,6 +152,8 @@ func Test_NewMappedStringEnumField(t *testing.T) {
 	}
 	assert.Error(t, f.ValidateArg(parseArg(t, `type = "bogus"`)))
 
-	nilMapped := NewMappedStringEnumField[string, string](subject, nil)
+	nilMapped := NewMappedStringEnumField(
+		subject, (map[string]string)(nil),
+	)
 	assert.Error(t, nilMapped.ValidateArg(parseArg(t, `type = "weapon"`)))
 }

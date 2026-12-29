@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/testutil"
 )
 
@@ -312,5 +313,27 @@ func Test_Integration_MultiSchema(t *testing.T) {
 			MapTenantUserColumnToAip160Field,
 		)
 		require.Error(t, err)
+
+		// 4. Cross-schema BelongsToMany NewRelationField + BelongsTo Order
+		q, err = NewTenantUserQuery(db).WhereAip160(
+			`permission = "write"`,
+			GlobalTenantUserAip160Fields,
+			MapTenantUserColumnToAip160Field,
+		)
+		require.NoError(t, err)
+		writers, err := q.Get(ctx)
+		require.NoError(t, err)
+		require.Len(t, writers, 1)
+		assert.Equal(t, "user1@tenant.example.com", writers[0].Email)
+
+		orderedByRole, err := NewTenantUserQuery(db).
+			OrderBy(Schema.Tenant.TenantUser.Role.Order(
+				Schema.Public.Role.Name, orm.SortDesc,
+			)).
+			OrderBy(Schema.Tenant.TenantUser.Email.Asc()).
+			Get(ctx)
+		require.NoError(t, err)
+		require.Len(t, orderedByRole, 3)
+		assert.Equal(t, "user3@tenant.example.com", orderedByRole[0].Email)
 	})
 }

@@ -1246,21 +1246,21 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 		// Year: check CreatedAt of user is current year (2026) using DateWhere
 		now := time.Now()
 		users, err := NewUserQuery(db).
-			Where(where.DateWhere{
+			Where(where.Bind[User](where.DateWhere{
 				Type:     "year",
 				Column:   "created_at",
 				Operator: contract.OpEqual,
 				Value:    now.Year(),
 				Boolean:  contract.BoolAnd,
-			}).
+			})).
 			Get(ctx)
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, len(users), 1)
 	})
 
 	t.Run("Exists and Subqueries", func(t *testing.T) {
-		// InQuery: Users who wrote posts
-		postsSub := NewPostQuery(db).Select(Schema.Public.Post.UserID)
+		// InQuery via SelectColumn: Users who wrote posts
+		postsSub := NewPostQuery(db).SelectColumn(Schema.Public.Post.UserID)
 		users, err := NewUserQuery(db).
 			Where(Schema.Public.User.ID.InQuery(postsSub)).
 			Get(ctx)
@@ -1275,5 +1275,29 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 			Get(ctx)
 		require.NoError(t, err)
 		require.Len(t, users, 2)
+
+		// Relation Exists / NotExists and orm.Or
+		withPost, err := NewUserQuery(db).
+			Where(Schema.Public.User.Posts.Exists()).
+			Get(ctx)
+		require.NoError(t, err)
+		require.Len(t, withPost, 1)
+		assert.Equal(t, "a1@example.com", withPost[0].Email)
+
+		withoutPost, err := NewUserQuery(db).
+			Where(Schema.Public.User.Posts.NotExists()).
+			Get(ctx)
+		require.NoError(t, err)
+		require.Len(t, withoutPost, 2)
+
+		orUsers, err := NewUserQuery(db).
+			Where(orm.Or(
+				Schema.Public.User.Email.Eq("a1@example.com"),
+				Schema.Public.User.Email.Eq("a3@example.com"),
+			)).
+			OrderBy(Schema.Public.User.Email.Asc()).
+			Get(ctx)
+		require.NoError(t, err)
+		require.Len(t, orUsers, 2)
 	})
 }

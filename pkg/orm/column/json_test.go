@@ -17,19 +17,19 @@ func Test_JSONColumn_Predicates(t *testing.T) {
 		Column: Column[any, map[string]any]{Name: "j"},
 	}
 
-	contains, ok := c.Contains("foo").(where.BasicWhere)
+	contains, ok := c.Contains("foo").WhereClause().(where.BasicWhere)
 	require.True(t, ok)
 	assert.Equal(t, "j", contains.Column)
 	assert.Equal(t, contract.OpJsonContains, contains.Operator)
 	assert.Equal(t, "foo", contains.Value)
 
-	hasKey, ok := c.HasKey("foo").(where.BasicWhere)
+	hasKey, ok := c.HasKey("foo").WhereClause().(where.BasicWhere)
 	require.True(t, ok)
 	assert.Equal(t, "j", hasKey.Column)
 	assert.Equal(t, contract.OpJsonKeyExist, hasKey.Operator)
 	assert.Equal(t, "foo", hasKey.Value)
 
-	keyEq, ok := c.KeyEq("foo", "bar").(where.JsonWhere)
+	keyEq, ok := c.KeyEq("foo", "bar").WhereClause().(where.JsonWhere)
 	require.True(t, ok)
 	assert.Equal(t, "j", keyEq.Column)
 	assert.Equal(t, "foo", keyEq.Key)

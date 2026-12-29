@@ -9,37 +9,37 @@ import (
 )
 
 // decimalField is a filter field for exact decimal (pgtype.Numeric) columns.
-type decimalField[T pgtype.Numeric, R any] struct {
-	subject contract.Aip160DecimalSubject[T, R]
+type decimalField[Model any, T pgtype.Numeric] struct {
+	subject contract.Aip160DecimalSubject[Model, T]
 }
 
 // NewDecimalField creates a new filter field for exact decimal columns.
-func NewDecimalField[T pgtype.Numeric, R any](
-	subject contract.Aip160DecimalSubject[T, R],
-) contract.Aip160Field[R] {
-	return &decimalField[T, R]{subject: subject}
+func NewDecimalField[Model any, T pgtype.Numeric](
+	subject contract.Aip160DecimalSubject[Model, T],
+) contract.Aip160Field[Model] {
+	return &decimalField[Model, T]{subject: subject}
 }
 
 // Type returns the AIP-160 field type for this field.
-func (f *decimalField[T, R]) Type() contract.Aip160FieldType {
+func (f *decimalField[Model, T]) Type() contract.Aip160FieldType {
 	return contract.TypeDecimal
 }
 
 // ValidateArg validates whether the provided argument is a valid decimal.
-func (f *decimalField[T, R]) ValidateArg(arg *luciaip160.Arg) error {
+func (f *decimalField[Model, T]) ValidateArg(arg *luciaip160.Arg) error {
 	_, err := ormaip160.CoerceArgToNumericConstant(arg)
 	return err
 }
 
 // BuildCondition builds the query condition for the decimal field.
-func (f *decimalField[T, R]) BuildCondition(
+func (f *decimalField[Model, T]) BuildCondition(
 	op contract.Aip160Operator,
 	arg *luciaip160.Arg,
-) (R, error) {
-	var zero R
+) (contract.ModelWhere[Model], error) {
 	val, err := ormaip160.CoerceArgToNumericConstant(arg)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
+
 	return buildOrderedCondition(f.subject, op, T(val), "decimal")
 }

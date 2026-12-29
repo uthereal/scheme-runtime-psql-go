@@ -57,6 +57,16 @@ func Test_PostgresGrammar_CompileSelect(t *testing.T) {
 			wantSql: `SELECT "id" FROM "users"`,
 		},
 		{
+			name: "with table alias",
+			state: mockQueryState{
+				schemaName: "public",
+				tableName:  "categories",
+				tableAlias: "__scheme_rel",
+				columns:    []string{"__scheme_rel.name"},
+			},
+			wantSql: `SELECT "__scheme_rel"."name" FROM "public"."categories" AS "__scheme_rel"`,
+		},
+		{
 			name: "with wheres",
 			state: mockQueryState{
 				schemaName: "public",

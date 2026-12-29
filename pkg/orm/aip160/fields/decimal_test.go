@@ -19,35 +19,35 @@ type mockDecimalSubject struct {
 	LteFunc func(pgtype.Numeric) string
 }
 
-func (m mockDecimalSubject) Eq(val pgtype.Numeric) string {
-	return m.EqFunc(val)
+func (m mockDecimalSubject) Eq(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.EqFunc(val))
 }
 
-func (m mockDecimalSubject) Neq(val pgtype.Numeric) string {
-	return m.NeqFunc(val)
+func (m mockDecimalSubject) Neq(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.NeqFunc(val))
 }
 
-func (m mockDecimalSubject) Gt(val pgtype.Numeric) string {
-	return m.GtFunc(val)
+func (m mockDecimalSubject) Gt(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GtFunc(val))
 }
 
-func (m mockDecimalSubject) Gte(val pgtype.Numeric) string {
-	return m.GteFunc(val)
+func (m mockDecimalSubject) Gte(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.GteFunc(val))
 }
 
-func (m mockDecimalSubject) Lt(val pgtype.Numeric) string {
-	return m.LtFunc(val)
+func (m mockDecimalSubject) Lt(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LtFunc(val))
 }
 
-func (m mockDecimalSubject) Lte(val pgtype.Numeric) string {
-	return m.LteFunc(val)
+func (m mockDecimalSubject) Lte(val pgtype.Numeric) contract.ModelWhere[string] {
+	return wrapTagWhere(m.LteFunc(val))
 }
 
 func Test_DecimalField_Type(t *testing.T) {
 	t.Parallel()
 
 	subject := mockDecimalSubject{}
-	f := NewDecimalField[pgtype.Numeric, string](subject)
+	f := NewDecimalField(subject)
 	assert.Equal(t, contract.TypeDecimal, f.Type())
 }
 
@@ -55,7 +55,7 @@ func Test_DecimalField_ValidateArg(t *testing.T) {
 	t.Parallel()
 
 	subject := mockDecimalSubject{}
-	f := NewDecimalField[pgtype.Numeric, string](subject)
+	f := NewDecimalField(subject)
 
 	filter, err := aip160.ParseFilter("id = 12.34")
 	assert.NoError(t, err)
@@ -77,7 +77,7 @@ func Test_DecimalField_BuildCondition(t *testing.T) {
 		LtFunc:  func(v pgtype.Numeric) string { return "lt" },
 		LteFunc: func(v pgtype.Numeric) string { return "lte" },
 	}
-	f := NewDecimalField[pgtype.Numeric, string](subject)
+	f := NewDecimalField(subject)
 
 	filter, err := aip160.ParseFilter("id = 12.34")
 	assert.NoError(t, err)
@@ -90,7 +90,7 @@ func Test_DecimalField_BuildCondition(t *testing.T) {
 	} {
 		cond, err := f.BuildCondition(op, arg)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, cond)
+		assert.NotEmpty(t, unwrapTagWhere(cond))
 	}
 
 	// Test unsupported operator

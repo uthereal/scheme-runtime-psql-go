@@ -11,6 +11,16 @@ type Where interface {
 	WithBoolean(op BooleanOperator) Where
 }
 
+// ModelWhere binds a compiled Where condition to a specific Model at compile
+// time so predicates from unrelated tables cannot be mixed.
+type ModelWhere[Model any] interface {
+	// WhereClause returns the underlying SQL WHERE AST node.
+	WhereClause() (clause Where)
+
+	// BindModel binds this condition to Model at compile time.
+	BindModel(model Model)
+}
+
 // BasicWhere represents a standard column-value comparison condition.
 type BasicWhere interface {
 	Where

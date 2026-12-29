@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
 
@@ -60,63 +61,63 @@ func Test_NullableColumns_EqPtrNeqPtr_Nil(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		eqNil  func() any
-		neqNil func() any
+		eqNil  func() contract.ModelWhere[any]
+		neqNil func() contract.ModelWhere[any]
 		column string
 	}{
 		{
 			name:   "NullableColumn",
 			column: "col",
-			eqNil:  func() any { return colBase.EqPtr(nil) },
-			neqNil: func() any { return colBase.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colBase.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colBase.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableUUIDColumn",
 			column: "season_id",
-			eqNil:  func() any { return colUUID.EqPtr(nil) },
-			neqNil: func() any { return colUUID.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colUUID.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colUUID.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableStringColumn",
 			column: "name",
-			eqNil:  func() any { return colStr.EqPtr(nil) },
-			neqNil: func() any { return colStr.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colStr.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colStr.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableNumericColumn",
 			column: "score",
-			eqNil:  func() any { return colNum.EqPtr(nil) },
-			neqNil: func() any { return colNum.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colNum.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colNum.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableArrayColumn",
 			column: "tags",
-			eqNil:  func() any { return colArr.EqPtr(nil) },
-			neqNil: func() any { return colArr.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colArr.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colArr.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableJSONColumn",
 			column: "meta",
-			eqNil:  func() any { return colJSON.EqPtr(nil) },
-			neqNil: func() any { return colJSON.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colJSON.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colJSON.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableByteColumn",
 			column: "raw",
-			eqNil:  func() any { return colByte.EqPtr(nil) },
-			neqNil: func() any { return colByte.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colByte.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colByte.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableIntervalColumn",
 			column: "dur",
-			eqNil:  func() any { return colInterval.EqPtr(nil) },
-			neqNil: func() any { return colInterval.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colInterval.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colInterval.NeqPtr(nil) },
 		},
 		{
 			name:   "NullableGeoColumn",
 			column: "loc",
-			eqNil:  func() any { return colGeo.EqPtr(nil) },
-			neqNil: func() any { return colGeo.NeqPtr(nil) },
+			eqNil:  func() contract.ModelWhere[any] { return colGeo.EqPtr(nil) },
+			neqNil: func() contract.ModelWhere[any] { return colGeo.NeqPtr(nil) },
 		},
 	}
 
@@ -124,12 +125,12 @@ func Test_NullableColumns_EqPtrNeqPtr_Nil(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			eqNull, ok := tt.eqNil().(where.NullWhere)
+			eqNull, ok := tt.eqNil().WhereClause().(where.NullWhere)
 			require.True(t, ok)
 			assert.Equal(t, tt.column, eqNull.Column)
 			assert.False(t, eqNull.Not)
 
-			neqNull, ok := tt.neqNil().(where.NullWhere)
+			neqNull, ok := tt.neqNil().WhereClause().(where.NullWhere)
 			require.True(t, ok)
 			assert.Equal(t, tt.column, neqNull.Column)
 			assert.True(t, neqNull.Not)

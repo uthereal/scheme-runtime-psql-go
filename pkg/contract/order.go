@@ -38,6 +38,16 @@ type SubQueryOrder interface {
 // Order represents any valid ORDER BY clause.
 type Order any
 
+// ModelOrder binds a compiled Order clause to a specific Model at compile
+// time so ordering clauses from unrelated tables cannot be mixed.
+type ModelOrder[Model any] interface {
+	// OrderClause returns the underlying SQL ORDER BY AST node.
+	OrderClause() (clause Order)
+
+	// BindModel binds this ordering clause to Model at compile time.
+	BindModel(model Model)
+}
+
 // SortDirection represents the sorting direction or strategy.
 type SortDirection string
 
