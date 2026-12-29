@@ -53,6 +53,8 @@ type QueryBuilder[Model any, Mutator any] struct {
 	dehydrate func(mutator *Mutator) ([]string, []any)
 	// onConflict is the conflict resolution configuration for insert queries.
 	onConflict *contract.OnConflictClause
+	// defaultCols lazily caches schema.DefaultColumns column names.
+	defaultCols []string
 }
 
 // NewQueryBuilder creates a new QueryBuilder instance.
@@ -93,22 +95,23 @@ func (qb *QueryBuilder[Model, Mutator]) Clone() *QueryBuilder[
 	}
 
 	return &QueryBuilder[Model, Mutator]{
-		db:         qb.db,
-		compiler:   qb.compiler,
-		schema:     qb.schema,
-		wheres:     slices.Clone(qb.wheres),
-		orders:     slices.Clone(qb.orders),
-		relations:  slices.Clone(qb.relations),
-		limit:      qb.limit,
-		offset:     qb.offset,
-		distinct:   qb.distinct,
-		groups:     slices.Clone(qb.groups),
-		havings:    slices.Clone(qb.havings),
-		aggregate:  aggregateClone,
-		columns:    slices.Clone(qb.columns),
-		hydrate:    qb.hydrate,
-		dehydrate:  qb.dehydrate,
-		onConflict: conflictClone,
+		db:          qb.db,
+		compiler:    qb.compiler,
+		schema:      qb.schema,
+		wheres:      slices.Clone(qb.wheres),
+		orders:      slices.Clone(qb.orders),
+		relations:   slices.Clone(qb.relations),
+		limit:       qb.limit,
+		offset:      qb.offset,
+		distinct:    qb.distinct,
+		groups:      slices.Clone(qb.groups),
+		havings:     slices.Clone(qb.havings),
+		aggregate:   aggregateClone,
+		columns:     slices.Clone(qb.columns),
+		hydrate:     qb.hydrate,
+		dehydrate:   qb.dehydrate,
+		onConflict:  conflictClone,
+		defaultCols: qb.defaultCols,
 	}
 }
 
@@ -129,11 +132,16 @@ func (qb *QueryBuilder[Model, Mutator]) GetTableName() string {
 
 // GetDefaultColumns returns the default columns to select from the table.
 func (qb *QueryBuilder[Model, Mutator]) GetDefaultColumns() []string {
-	cols := make([]string, len(qb.schema.DefaultColumns))
-	for i, col := range qb.schema.DefaultColumns {
-		cols[i] = col.ColumnName()
+	if qb.defaultCols == nil {
+		cols := make([]string, len(qb.schema.DefaultColumns))
+		for i, col := range qb.schema.DefaultColumns {
+			cols[i] = col.ColumnName()
+		}
+
+		qb.defaultCols = cols
 	}
-	return cols
+
+	return qb.defaultCols
 }
 
 // GetColumnCastAndTypedSlice retrieves the SQL cast suffix, converts

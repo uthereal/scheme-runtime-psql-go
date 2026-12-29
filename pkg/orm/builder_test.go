@@ -16,6 +16,7 @@ import (
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/grammar"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/aip160/fields"
+	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/column"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/order"
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/orm/where"
 )
@@ -2477,5 +2478,158 @@ func Test_QueryBuilder_AdditionalCoverage(t *testing.T) {
 		cloned := qb.Clone()
 		cloned.aggregate.Column = "id"
 		assert.Equal(t, "*", qb.aggregate.Column)
+	})
+
+	t.Run("GetDefaultColumns lazily caches and propagates across Clone", func(t *testing.T) {
+		t.Parallel()
+
+		qb := NewQueryBuilder[testModel, testMutator](
+			&mockDb{}, g, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+		assert.Nil(t, qb.defaultCols)
+
+		cols1 := qb.GetDefaultColumns()
+		assert.Equal(t, []string{"id", "email"}, cols1)
+		assert.NotNil(t, qb.defaultCols)
+
+		cloned := qb.Clone()
+		assert.Equal(t, cols1, cloned.GetDefaultColumns())
+	})
+}
+
+func Test_QueryBuilder_InsertMany_CopyFrom(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	compiler := grammar.NewPostgresGrammar()
+
+	t.Run("uses CopyFrom across the board for 2+ homogeneous rows including custom enums", func(t *testing.T) {
+		t.Parallel()
+
+		db := &mockDb{}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, testTable, testModelHydrate,
+			func(m *testMutator) ([]string, []any) {
+				return []string{"id", "email"}, []any{*m.ID, testEnum(*m.Email)}
+			},
+		)
+
+		id1 := int64(1)
+		id2 := int64(2)
+		email := "custom_enum_val"
+		muts := []testMutator{
+			{ID: &id1, Email: &email},
+			{ID: &id2, Email: &email},
+		}
+
+		affected, err := qb.InsertMany(ctx, muts)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), affected)
+		assert.Equal(t, 1, db.copyCalls)
+		assert.Equal(t, pgx.Identifier{"public", "users"}, db.copyTable)
+		assert.Equal(t, []string{"id", "email"}, db.copyColumns)
+		assert.Len(t, db.copyRows, 2)
+	})
+
+	t.Run("keeps single-row Insert on single-round-trip Exec", func(t *testing.T) {
+		t.Parallel()
+
+		db := &mockDb{execResult: pgconn.NewCommandTag("INSERT 0 1")}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+
+		id := int64(1)
+		email := "u@example.com"
+		inserted, err := qb.Insert(ctx, testMutator{ID: &id, Email: &email})
+		require.NoError(t, err)
+		assert.True(t, inserted)
+		assert.Equal(t, 0, db.copyCalls)
+	})
+
+	t.Run("falls back to UNNEST when OnConflict is set", func(t *testing.T) {
+		t.Parallel()
+
+		db := &mockDb{execResult: pgconn.NewCommandTag("INSERT 0 2")}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, testTable, testModelHydrate, testMutatorDehydrate,
+		).OnConflictDoNothing(testSchema.ID)
+
+		id1 := int64(1)
+		id2 := int64(2)
+		email := "u@example.com"
+		affected, err := qb.InsertMany(ctx, []testMutator{
+			{ID: &id1, Email: &email},
+			{ID: &id2, Email: &email},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), affected)
+		assert.Equal(t, 0, db.copyCalls)
+	})
+
+	t.Run("falls back to UNNEST when rows set heterogeneous columns", func(t *testing.T) {
+		t.Parallel()
+
+		db := &mockDb{execResult: pgconn.NewCommandTag("INSERT 0 2")}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+
+		id1 := int64(1)
+		id2 := int64(2)
+		email := "u@example.com"
+		affected, err := qb.InsertMany(ctx, []testMutator{
+			{ID: &id1, Email: &email},
+			{ID: &id2},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), affected)
+		assert.Equal(t, 0, db.copyCalls)
+	})
+
+	t.Run("falls back to UNNEST when table column is an array", func(t *testing.T) {
+		t.Parallel()
+
+		arrayTable := contract.TableMetadata[testModel]{
+			SchemaName: "public",
+			TableName:  "users",
+			DefaultColumns: []contract.Column[testModel]{
+				column.ArrayColumn[testModel, string]{
+					Column: column.Column[testModel, []string]{Name: "tags"},
+				},
+			},
+		}
+
+		db := &mockDb{execResult: pgconn.NewCommandTag("INSERT 0 2")}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, arrayTable, testModelHydrate,
+			func(_ *testMutator) ([]string, []any) {
+				return []string{"tags"}, []any{[]string{"a", "b"}}
+			},
+		)
+
+		affected, err := qb.InsertMany(ctx, make([]testMutator, 2))
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), affected)
+		assert.Equal(t, 0, db.copyCalls)
+	})
+
+	t.Run("propagates CopyFrom execution error", func(t *testing.T) {
+		t.Parallel()
+
+		db := &mockDb{errCopy: errors.New("copy stream broken")}
+		qb := NewQueryBuilder[testModel, testMutator](
+			db, compiler, testTable, testModelHydrate, testMutatorDehydrate,
+		)
+
+		id1 := int64(1)
+		id2 := int64(2)
+		email := "u@example.com"
+		_, err := qb.InsertMany(ctx, []testMutator{
+			{ID: &id1, Email: &email},
+			{ID: &id2, Email: &email},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "copy stream broken")
 	})
 }

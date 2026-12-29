@@ -162,6 +162,16 @@ func (m *relMockDB) BeginTx(
 	return nil, errors.ErrUnsupported
 }
 
+// CopyFrom returns an unsupported error for relMockDB.
+func (m *relMockDB) CopyFrom(
+	_ context.Context,
+	_ pgx.Identifier,
+	_ []string,
+	_ pgx.CopyFromSource,
+) (int64, error) {
+	return 0, errors.ErrUnsupported
+}
+
 // Close is a no-op for relMockRows.
 func (r *relMockRows) Close() {}
 

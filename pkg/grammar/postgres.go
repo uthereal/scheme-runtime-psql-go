@@ -4,6 +4,7 @@ package grammar
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -14,7 +15,19 @@ import (
 // SQL strings and positional bind values.
 type PostgresGrammar struct{}
 
+// tableCacheKey keys memoized schema-qualified SQL table names.
+type tableCacheKey struct {
+	schema string
+	table  string
+}
+
 var _ contract.SQLCompiler = (*PostgresGrammar)(nil)
+
+// identCache memoizes escaped SQL column, table, and alias identifiers.
+var identCache sync.Map
+
+// tableCache memoizes escaped schema-qualified table identifiers.
+var tableCache sync.Map
 
 // NewPostgresGrammar constructs a new PostgresGrammar.
 func NewPostgresGrammar() *PostgresGrammar {
@@ -23,10 +36,24 @@ func NewPostgresGrammar() *PostgresGrammar {
 
 // sanitizeIdentifier escapes a single or dot-separated SQL identifier.
 func sanitizeIdentifier(identifier string) string {
-	if !strings.Contains(identifier, ".") {
-		return pgx.Identifier{identifier}.Sanitize()
+	v, ok := identCache.Load(identifier)
+	if ok {
+		escaped, isStr := v.(string)
+		if isStr {
+			return escaped
+		}
 	}
-	return pgx.Identifier(strings.Split(identifier, ".")).Sanitize()
+
+	var escaped string
+	switch strings.Contains(identifier, ".") {
+	case true:
+		escaped = pgx.Identifier(strings.Split(identifier, ".")).Sanitize()
+	case false:
+		escaped = pgx.Identifier{identifier}.Sanitize()
+	}
+
+	identCache.Store(identifier, escaped)
+	return escaped
 }
 
 // sanitizeColumn sanitizes a column identifier for PostgreSQL query
@@ -53,10 +80,40 @@ func sanitizeColumns(cols []string) []string {
 	return wrapped
 }
 
+// joinSanitizedColumns formats cols as a comma-separated sanitized SQL list.
+func joinSanitizedColumns(cols []string) string {
+	var b strings.Builder
+	b.Grow(len(cols) * 16)
+	for i, col := range cols {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+
+		b.WriteString(sanitizeColumn(col))
+	}
+
+	return b.String()
+}
+
 // sanitizeTable sanitizes a schema-qualified or unqualified table name.
 func sanitizeTable(schema string, table string) string {
-	if schema == "" {
-		return pgx.Identifier{table}.Sanitize()
+	key := tableCacheKey{schema: schema, table: table}
+	v, ok := tableCache.Load(key)
+	if ok {
+		escaped, isStr := v.(string)
+		if isStr {
+			return escaped
+		}
 	}
-	return pgx.Identifier{schema, table}.Sanitize()
+
+	var escaped string
+	switch schema == "" {
+	case true:
+		escaped = pgx.Identifier{table}.Sanitize()
+	case false:
+		escaped = pgx.Identifier{schema, table}.Sanitize()
+	}
+
+	tableCache.Store(key, escaped)
+	return escaped
 }

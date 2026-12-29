@@ -34,6 +34,15 @@ type DB interface {
 
 	// Begin starts a new transaction with default options.
 	Begin(ctxBegin context.Context) (pgx.Tx, error)
+
+	// CopyFrom bulk-inserts rows into tableName using the PostgreSQL COPY
+	// protocol.
+	CopyFrom(
+		ctxCopy context.Context,
+		tableName pgx.Identifier,
+		columnNames []string,
+		rowSrc pgx.CopyFromSource,
+	) (affected int64, err error)
 }
 
 // ErrMultipleRowsAffected is returned when a single-row mutation affects

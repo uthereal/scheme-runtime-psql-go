@@ -22,14 +22,14 @@ func (qb *QueryBuilder[Model, Mutator]) Get(
 
 	cols := qb.GetSelectedColumns()
 	var results []Model
+	var zero Model
 	for rows.Next() {
-		var m Model
-		pointers := qb.hydrate(&m, cols)
+		results = append(results, zero)
+		pointers := qb.hydrate(&results[len(results)-1], cols)
 		err = rows.Scan(pointers...)
 		if err != nil {
 			return nil, fmt.Errorf("failed scanning database row -> %w", err)
 		}
-		results = append(results, m)
 	}
 
 	err = rows.Err()

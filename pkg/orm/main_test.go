@@ -34,7 +34,20 @@ type mockDb struct {
 	err error
 	// mockTx is the mock transaction returned by Begin.
 	mockTx *mockTx
+	// copyCalls records how many times CopyFrom was invoked.
+	copyCalls int
+	// copyTable records the target table passed to CopyFrom.
+	copyTable pgx.Identifier
+	// copyColumns records the column names passed to CopyFrom.
+	copyColumns []string
+	// copyRows records the row slices drained by CopyFrom.
+	copyRows [][]any
+	// errCopy is the error returned by CopyFrom.
+	errCopy error
 }
+
+// testEnum models a custom PostgreSQL string enum type for CopyFrom tests.
+type testEnum string
 
 // mockTx is a mock transaction implementation for testing.
 type mockTx struct {
@@ -189,6 +202,34 @@ func (m *mockDb) BeginTx(
 	return &mockTx{db: m}, nil
 }
 
+// CopyFrom drains rowSrc and records the COPY invocation on m.
+func (m *mockDb) CopyFrom(
+	_ context.Context,
+	tableName pgx.Identifier,
+	columnNames []string,
+	rowSrc pgx.CopyFromSource,
+) (int64, error) {
+	m.copyCalls++
+	m.copyTable = tableName
+	m.copyColumns = columnNames
+	if m.errCopy != nil {
+		return 0, m.errCopy
+	}
+
+	var copied int64
+	for rowSrc.Next() {
+		vals, err := rowSrc.Values()
+		if err != nil {
+			return 0, err
+		}
+
+		m.copyRows = append(m.copyRows, vals)
+		copied++
+	}
+
+	return copied, rowSrc.Err()
+}
+
 // Exec delegates to mockDb.
 func (m *mockTx) Exec(
 	ctx context.Context,
@@ -219,6 +260,16 @@ func (m *mockTx) QueryRow(
 // Begin simulates starting a nested transaction.
 func (m *mockTx) Begin(_ context.Context) (pgx.Tx, error) {
 	return m, nil
+}
+
+// CopyFrom delegates to mockDb.
+func (m *mockTx) CopyFrom(
+	ctx context.Context,
+	tableName pgx.Identifier,
+	columnNames []string,
+	rowSrc pgx.CopyFromSource,
+) (int64, error) {
+	return m.db.CopyFrom(ctx, tableName, columnNames, rowSrc)
 }
 
 // Commit simulates committing a transaction.

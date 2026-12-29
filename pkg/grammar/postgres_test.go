@@ -57,3 +57,11 @@ func Test_SanitizeTable(t *testing.T) {
 		})
 	}
 }
+
+func Test_JoinSanitizedColumns(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "", joinSanitizedColumns(nil))
+	assert.Equal(t, `"id"`, joinSanitizedColumns([]string{"id"}))
+	assert.Equal(t, `"id", "users"."email"`, joinSanitizedColumns([]string{"id", "users.email"}))
+}

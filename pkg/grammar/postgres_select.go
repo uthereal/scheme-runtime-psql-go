@@ -21,27 +21,31 @@ func (g *PostgresGrammar) compileSelectWithTracker(
 	state contract.QueryStateProvider,
 	tracker *bindingsTracker,
 ) string {
-	parts := [9]string{
-		g.compileAggregate(state),
-		g.compileColumns(state),
-		g.compileFrom(state),
-		g.compileWheres(state, tracker),
-		g.compileGroups(state),
-		g.compileHavings(state, tracker),
-		g.compileOrders(state, tracker),
-		g.compileLimit(state),
-		g.compileOffset(state),
-	}
-
-	sqlParts := make([]string, 0, len(parts))
-	for _, part := range parts {
+	var b strings.Builder
+	b.Grow(256)
+	writePart := func(part string) {
 		if part == "" {
-			continue
+			return
 		}
-		sqlParts = append(sqlParts, part)
+
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+
+		b.WriteString(part)
 	}
 
-	return strings.Join(sqlParts, " ")
+	writePart(g.compileAggregate(state))
+	writePart(g.compileColumns(state))
+	writePart(g.compileFrom(state))
+	writePart(g.compileWheres(state, tracker))
+	writePart(g.compileGroups(state))
+	writePart(g.compileHavings(state, tracker))
+	writePart(g.compileOrders(state, tracker))
+	writePart(g.compileLimit(state))
+	writePart(g.compileOffset(state))
+
+	return b.String()
 }
 
 // compileAggregate compiles select aggregate queries.
@@ -80,7 +84,7 @@ func (g *PostgresGrammar) compileColumns(
 	cols := state.GetSelectedColumns()
 	columnsSql := "*"
 	if len(cols) > 0 {
-		columnsSql = strings.Join(sanitizeColumns(cols), ", ")
+		columnsSql = joinSanitizedColumns(cols)
 	}
 
 	if state.IsDistinct() {
@@ -117,10 +121,7 @@ func (g *PostgresGrammar) compileGroups(
 	if len(groups) == 0 {
 		return ""
 	}
-	return fmt.Sprintf(
-		"GROUP BY %s",
-		strings.Join(sanitizeColumns(groups), ", "),
-	)
+	return fmt.Sprintf("GROUP BY %s", joinSanitizedColumns(groups))
 }
 
 // compileLimit compiles query LIMIT boundaries.

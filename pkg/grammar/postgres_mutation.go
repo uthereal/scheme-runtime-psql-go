@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/uthereal/scheme-runtime-psql-go/pkg/contract"
 )
 
@@ -19,8 +17,9 @@ func (g *PostgresGrammar) CompileInsert(
 		return "", nil
 	}
 
-	var rawColumns []string
-	mapColumnToIndex := make(map[string]int)
+	colHint := len(values[0])
+	rawColumns := make([]string, 0, colHint)
+	mapColumnToIndex := make(map[string]int, colHint)
 	for _, row := range values {
 		for _, colVal := range row {
 			_, ok := mapColumnToIndex[colVal.Column]
@@ -36,13 +35,13 @@ func (g *PostgresGrammar) CompileInsert(
 
 	tracker := &bindingsTracker{values: make([]any, 0, len(rawColumns))}
 	table := sanitizeTable(state.GetSchemaName(), state.GetTableName())
-	columns := sanitizeColumns(rawColumns)
+	colCount := len(rawColumns)
 
 	// Vertically slice values into per-column arrays using a single
 	// contiguous backing slice.
-	backing := make([]any, len(columns)*len(values))
-	columnArrays := make([][]any, len(columns))
-	for i := range columns {
+	backing := make([]any, colCount*len(values))
+	columnArrays := make([][]any, colCount)
+	for i := range colCount {
 		columnArrays[i] = backing[i*len(values) : (i+1)*len(values)]
 	}
 
@@ -55,9 +54,9 @@ func (g *PostgresGrammar) CompileInsert(
 
 	// Bind each column's array as a single placeholder with explicit
 	// PostgreSQL casting.
-	placeholders := make([]string, len(columns))
-	selectCols := make([]string, len(columns))
-	aliasCols := make([]string, len(columns))
+	placeholders := make([]string, colCount)
+	selectCols := make([]string, colCount)
+	aliasCols := make([]string, colCount)
 	for i, colName := range rawColumns {
 		suffix, typedArray, isArray := state.GetColumnCastAndTypedSlice(
 			colName,
@@ -77,7 +76,7 @@ func (g *PostgresGrammar) CompileInsert(
 	sql := fmt.Sprintf(
 		"INSERT INTO %s (%s) SELECT %s FROM UNNEST(%s) AS unnested(%s)",
 		table,
-		strings.Join(columns, ", "),
+		joinSanitizedColumns(rawColumns),
 		strings.Join(selectCols, ", "),
 		strings.Join(placeholders, ", "),
 		strings.Join(aliasCols, ", "),
@@ -192,7 +191,7 @@ func (g *PostgresGrammar) compileOnConflict(
 
 	wrappedConflicts := make([]string, len(clause.ConflictColumns))
 	for i, col := range clause.ConflictColumns {
-		wrappedConflicts[i] = pgx.Identifier{col}.Sanitize()
+		wrappedConflicts[i] = sanitizeIdentifier(col)
 	}
 	conflictTarget := strings.Join(wrappedConflicts, ", ")
 
@@ -205,7 +204,7 @@ func (g *PostgresGrammar) compileOnConflict(
 		}
 		updates := make([]string, len(clause.UpdateColumns))
 		for i, col := range clause.UpdateColumns {
-			sanitized := pgx.Identifier{col}.Sanitize()
+			sanitized := sanitizeIdentifier(col)
 			updates[i] = fmt.Sprintf("%s = EXCLUDED.%s", sanitized, sanitized)
 		}
 		return fmt.Sprintf(
@@ -224,11 +223,7 @@ func appendReturning(sql string, returning []string) string {
 	if len(returning) == 0 {
 		return sql
 	}
-	return fmt.Sprintf(
-		"%s RETURNING %s",
-		sql,
-		strings.Join(sanitizeColumns(returning), ", "),
-	)
+	return fmt.Sprintf("%s RETURNING %s", sql, joinSanitizedColumns(returning))
 }
 
 // formatDoNothing formats an ON CONFLICT DO NOTHING clause with an optional

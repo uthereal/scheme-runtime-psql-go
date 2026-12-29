@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,22 +31,23 @@ func (qb *QueryBuilder[Model, Mutator]) InsertMany(
 	ctx context.Context,
 	mutators []Mutator,
 ) (int64, error) {
-	if len(mutators) == 0 {
+	switch {
+	case len(mutators) == 0:
 		return 0, nil
+	case qb.onConflict == nil && len(mutators) > 1:
+		affected, copied, err := qb.copyInsertMany(ctx, mutators)
+		if err != nil {
+			return 0, err
+		}
+
+		if copied {
+			return affected, nil
+		}
+
+		return qb.unnestInsertMany(ctx, mutators)
+	default:
+		return qb.unnestInsertMany(ctx, mutators)
 	}
-	values := make([][]contract.ColumnValue, len(mutators))
-	for i := range mutators {
-		values[i] = qb.mutatorToColumnValues(&mutators[i])
-	}
-	sql, bindings := qb.compiler.CompileInsert(qb, values)
-	if sql == "" {
-		return 0, errors.New("insert mutators have no fields set")
-	}
-	tag, err := qb.db.Exec(ctx, sql, bindings...)
-	if err != nil {
-		return 0, fmt.Errorf("failed executing bulk insert -> %w", err)
-	}
-	return tag.RowsAffected(), nil
 }
 
 // Update updates a single record matching query conditions within a
@@ -140,10 +142,7 @@ func (qb *QueryBuilder[Model, Mutator]) InsertManyReturning(
 	if len(mutators) == 0 {
 		return nil, nil
 	}
-	values := make([][]contract.ColumnValue, len(mutators))
-	for i := range mutators {
-		values[i] = qb.mutatorToColumnValues(&mutators[i])
-	}
+	values := qb.mutatorsToColumnValues(mutators)
 	cols := qb.GetDefaultColumns()
 	sql, bindings := qb.compiler.CompileInsertReturning(qb, values, cols)
 	if sql == "" {
@@ -252,6 +251,106 @@ func (qb *QueryBuilder[Model, Mutator]) mutatorToColumnValues(
 		}
 	}
 	return res
+}
+
+// unnestInsertMany compiles and executes a multi-row SQL UNNEST insert.
+func (qb *QueryBuilder[Model, Mutator]) unnestInsertMany(
+	ctx context.Context, mutators []Mutator,
+) (int64, error) {
+	values := qb.mutatorsToColumnValues(mutators)
+	sql, bindings := qb.compiler.CompileInsert(qb, values)
+	if sql == "" {
+		return 0, errors.New("insert mutators have no fields set")
+	}
+
+	tag, err := qb.db.Exec(ctx, sql, bindings...)
+	if err != nil {
+		return 0, fmt.Errorf("failed executing bulk insert -> %w", err)
+	}
+
+	return tag.RowsAffected(), nil
+}
+
+// mutatorsToColumnValues flattens all row ColumnValues into one backing slice.
+func (qb *QueryBuilder[Model, Mutator]) mutatorsToColumnValues(
+	mutators []Mutator,
+) [][]contract.ColumnValue {
+	firstCols, firstVals := qb.dehydrate(&mutators[0])
+	backing := make([]contract.ColumnValue, 0, len(mutators)*len(firstCols))
+	values := make([][]contract.ColumnValue, len(mutators))
+
+	appendRow := func(idx int, cols []string, vals []any) {
+		start := len(backing)
+		for i := range cols {
+			backing = append(backing, contract.ColumnValue{
+				Column: cols[i],
+				Value:  vals[i],
+			})
+		}
+
+		values[idx] = backing[start:len(backing):len(backing)]
+	}
+
+	appendRow(0, firstCols, firstVals)
+	for i := range mutators[1:] {
+		cols, vals := qb.dehydrate(&mutators[i+1])
+		appendRow(i+1, cols, vals)
+	}
+
+	return values
+}
+
+// copyInsertMany streams mutators via PostgreSQL COPY when every mutator sets
+// the same non-array columns.
+func (qb *QueryBuilder[Model, Mutator]) copyInsertMany(
+	ctx context.Context, mutators []Mutator,
+) (affected int64, copied bool, err error) {
+	firstCols, firstVals := qb.dehydrate(&mutators[0])
+	if len(firstCols) == 0 {
+		return 0, false, nil
+	}
+
+	for _, colName := range firstCols {
+		if !qb.isCopySafeColumn(colName) {
+			return 0, false, nil
+		}
+	}
+
+	rows := make([][]any, len(mutators))
+	rows[0] = firstVals
+	for i := range mutators[1:] {
+		cols, vals := qb.dehydrate(&mutators[i+1])
+		if !slices.Equal(cols, firstCols) {
+			return 0, false, nil
+		}
+
+		rows[i+1] = vals
+	}
+
+	tableID := pgx.Identifier{qb.schema.TableName}
+	if qb.schema.SchemaName != "" {
+		tableID = pgx.Identifier{qb.schema.SchemaName, qb.schema.TableName}
+	}
+
+	n, err := qb.db.CopyFrom(ctx, tableID, firstCols, pgx.CopyFromRows(rows))
+	if err != nil {
+		return 0, true, fmt.Errorf("failed executing copy insert -> %w", err)
+	}
+
+	return n, true, nil
+}
+
+// isCopySafeColumn reports whether colName is a non-array table column.
+func (qb *QueryBuilder[Model, Mutator]) isCopySafeColumn(colName string) bool {
+	for _, col := range qb.schema.DefaultColumns {
+		if col.ColumnName() != colName {
+			continue
+		}
+
+		return !col.IsArray()
+	}
+
+	return false
 }
 
 // scanRowsPtrs scans all rows from rows into hydrated *Model pointers.
