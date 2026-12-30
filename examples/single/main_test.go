@@ -1246,7 +1246,7 @@ func Test_Integration_AdvancedFeatures(t *testing.T) {
 		// Year: check CreatedAt of user is current year (2026) using DateWhere
 		now := time.Now()
 		users, err := NewUserQuery(db).
-			Where(where.Bind[User](where.DateWhere{
+			Where(where.Bind[*User](where.DateWhere{
 				Type:     "year",
 				Column:   "created_at",
 				Operator: contract.OpEqual,

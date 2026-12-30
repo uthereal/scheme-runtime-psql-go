@@ -15,7 +15,7 @@ type BelongsTo[
 	Relation[ParentModel, ChildModel, ChildModelMutator]
 }
 
-var _ contract.FilterableRelation[any, any] = BelongsTo[
+var _ contract.FilterableRelation[*any, *any] = BelongsTo[
 	any, any, contract.Mutator,
 ]{}
 
@@ -27,7 +27,7 @@ func (r BelongsTo[
 	ChildModel,
 	ChildModelMutator,
 ]) Where(
-	w contract.ModelWhere[ChildModel],
+	w contract.ModelWhere[*ChildModel],
 ) BelongsTo[ParentModel, ChildModel, ChildModelMutator] {
 	r.Relation = r.Relation.Where(w)
 	return r

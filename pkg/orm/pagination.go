@@ -133,7 +133,7 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateWithCount(
 // (e.g. a primary key UUIDv7, bigint ID, or composite [created_at, id]).
 func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 	ctx context.Context,
-	keyCols []contract.Column[Model],
+	keyCols []contract.Column[*Model],
 	dir contract.SortDirection,
 	pageSize uint64,
 ) iter.Seq2[Model, error] {
@@ -184,13 +184,9 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 		base.offset = nil
 		base.orders = orders
 		if len(base.wheres) > 1 {
-			nested := NewQueryBuilder[Model, Mutator](
-				nil, nil, contract.TableMetadata[Model]{}, nil, nil,
-			)
-			nested.wheres = base.wheres
 			base.wheres = []contract.Where{
 				where.NestedWhere{
-					Query:   nested,
+					Query:   &queryCore{wheres: base.wheres},
 					Boolean: contract.BoolAnd,
 				},
 			}
@@ -203,7 +199,7 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 			if len(lastKeys) > 0 {
 				pageQB.wheres = append(
 					pageQB.wheres,
-					qb.buildKeysetWhere(colNames, lastKeys, op),
+					buildKeysetWhereCore(colNames, lastKeys, op),
 				)
 			}
 
@@ -229,45 +225,4 @@ func (qb *QueryBuilder[Model, Mutator]) PaginateByKey(
 			lastKeys = qb.hydrate(&lastRow, colNames)
 		}
 	}
-}
-
-// buildKeysetWhere constructs the single or composite keyset cursor predicate.
-func (qb *QueryBuilder[Model, Mutator]) buildKeysetWhere(
-	colNames []string,
-	lastKeys []any,
-	op contract.ComparisonOperator,
-) contract.Where {
-	if len(colNames) == 1 {
-		return where.BasicWhere{
-			Column:   colNames[0],
-			Operator: op,
-			Value:    lastKeys[0],
-			Boolean:  contract.BoolAnd,
-		}
-	}
-
-	branches := make([]contract.Where, len(colNames))
-	for i := range colNames {
-		parts := make([]contract.Where, i+1)
-		for j := range i {
-			parts[j] = where.BasicWhere{
-				Column:   colNames[j],
-				Operator: contract.OpEqual,
-				Value:    lastKeys[j],
-				Boolean:  contract.BoolAnd,
-			}
-		}
-		parts[i] = where.BasicWhere{
-			Column:   colNames[i],
-			Operator: op,
-			Value:    lastKeys[i],
-			Boolean:  contract.BoolAnd,
-		}
-		if len(parts) == 1 {
-			branches[i] = parts[0]
-		} else {
-			branches[i] = qb.nestWheres(parts, contract.BoolAnd, false)
-		}
-	}
-	return qb.nestWheres(branches, contract.BoolOr, false)
 }

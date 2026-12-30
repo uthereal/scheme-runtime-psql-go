@@ -22,6 +22,7 @@ func (qb *QueryBuilder[Model, Mutator]) Insert(
 	if err != nil {
 		return false, err
 	}
+
 	return affected > 0, nil
 }
 
@@ -61,6 +62,7 @@ func (qb *QueryBuilder[Model, Mutator]) Update(
 	if len(values) == 0 {
 		return errors.New("update mutator has no fields set")
 	}
+
 	tx, err := qb.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to begin update transaction -> %w", err)
@@ -74,10 +76,12 @@ func (qb *QueryBuilder[Model, Mutator]) Update(
 	if err != nil {
 		return fmt.Errorf("failed executing update -> %w", err)
 	}
+
 	rowsAffected := tag.RowsAffected()
 	if rowsAffected == 0 {
 		return pgx.ErrNoRows
 	}
+
 	if rowsAffected > 1 {
 		return fmt.Errorf(
 			"update affected %d rows -> expected at most 1 -> %w",
@@ -85,10 +89,12 @@ func (qb *QueryBuilder[Model, Mutator]) Update(
 			contract.ErrMultipleRowsAffected,
 		)
 	}
+
 	err = tx.Commit(ctx)
 	if err != nil {
 		return fmt.Errorf("failed committing update transaction -> %w", err)
 	}
+
 	return nil
 }
 
@@ -101,21 +107,13 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateMany(
 	if len(values) == 0 {
 		return errors.New("update mutator has no fields set")
 	}
+
 	sql, bindings := qb.compiler.CompileUpdate(qb, values)
 	_, err := qb.db.Exec(ctx, sql, bindings...)
 	if err != nil {
 		return fmt.Errorf("failed executing bulk update -> %w", err)
 	}
-	return nil
-}
 
-// Delete deletes records matching the query conditions.
-func (qb *QueryBuilder[Model, Mutator]) Delete(ctx context.Context) error {
-	sql, bindings := qb.compiler.CompileDelete(qb)
-	_, err := qb.db.Exec(ctx, sql, bindings...)
-	if err != nil {
-		return fmt.Errorf("failed executing delete -> %w", err)
-	}
 	return nil
 }
 
@@ -128,9 +126,11 @@ func (qb *QueryBuilder[Model, Mutator]) InsertReturning(
 	if err != nil {
 		return nil, err
 	}
+
 	if len(results) == 0 {
 		return nil, pgx.ErrNoRows
 	}
+
 	return results[0], nil
 }
 
@@ -142,12 +142,14 @@ func (qb *QueryBuilder[Model, Mutator]) InsertManyReturning(
 	if len(mutators) == 0 {
 		return nil, nil
 	}
+
 	values := qb.mutatorsToColumnValues(mutators)
 	cols := qb.GetDefaultColumns()
 	sql, bindings := qb.compiler.CompileInsertReturning(qb, values, cols)
 	if sql == "" {
 		return nil, errors.New("insert mutators have no fields set")
 	}
+
 	rows, err := qb.db.Query(ctx, sql, bindings...)
 	if err != nil {
 		return nil, fmt.Errorf("failed executing insert returning -> %w", err)
@@ -169,6 +171,7 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateReturning(
 	if len(values) == 0 {
 		return nil, errors.New("update mutator has no fields set")
 	}
+
 	tx, err := qb.db.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to begin update transaction -> %w", err)
@@ -183,9 +186,11 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateReturning(
 	if err != nil {
 		return nil, err
 	}
+
 	if len(results) == 0 {
 		return nil, pgx.ErrNoRows
 	}
+
 	if len(results) > 1 {
 		return nil, fmt.Errorf(
 			"update affected %d rows -> expected at most 1 -> %w",
@@ -193,6 +198,7 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateReturning(
 			contract.ErrMultipleRowsAffected,
 		)
 	}
+
 	err = tx.Commit(ctx)
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -200,6 +206,7 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateReturning(
 			err,
 		)
 	}
+
 	return results[0], nil
 }
 
@@ -212,6 +219,7 @@ func (qb *QueryBuilder[Model, Mutator]) UpdateManyReturning(
 	if len(values) == 0 {
 		return nil, errors.New("update mutator has no fields set")
 	}
+
 	cols := qb.GetDefaultColumns()
 	sql, bindings := qb.compiler.CompileUpdateReturning(qb, values, cols)
 	rows, err := qb.db.Query(ctx, sql, bindings...)
@@ -250,6 +258,7 @@ func (qb *QueryBuilder[Model, Mutator]) mutatorToColumnValues(
 			Value:  vals[i],
 		}
 	}
+
 	return res
 }
 
@@ -327,9 +336,9 @@ func (qb *QueryBuilder[Model, Mutator]) copyInsertMany(
 		rows[i+1] = vals
 	}
 
-	tableID := pgx.Identifier{qb.schema.TableName}
-	if qb.schema.SchemaName != "" {
-		tableID = pgx.Identifier{qb.schema.SchemaName, qb.schema.TableName}
+	tableID := pgx.Identifier{qb.tableName}
+	if qb.schemaName != "" {
+		tableID = pgx.Identifier{qb.schemaName, qb.tableName}
 	}
 
 	n, err := qb.db.CopyFrom(ctx, tableID, firstCols, pgx.CopyFromRows(rows))
@@ -338,19 +347,6 @@ func (qb *QueryBuilder[Model, Mutator]) copyInsertMany(
 	}
 
 	return n, true, nil
-}
-
-// isCopySafeColumn reports whether colName is a non-array table column.
-func (qb *QueryBuilder[Model, Mutator]) isCopySafeColumn(colName string) bool {
-	for _, col := range qb.schema.DefaultColumns {
-		if col.ColumnName() != colName {
-			continue
-		}
-
-		return !col.IsArray()
-	}
-
-	return false
 }
 
 // scanRowsPtrs scans all rows from rows into hydrated *Model pointers.
@@ -367,11 +363,14 @@ func (qb *QueryBuilder[Model, Mutator]) scanRowsPtrs(
 		if err != nil {
 			return nil, fmt.Errorf("failed scanning database row -> %w", err)
 		}
+
 		results = append(results, &m)
 	}
+
 	err := rows.Err()
 	if err != nil {
 		return nil, fmt.Errorf("row iteration error -> %w", err)
 	}
+
 	return results, nil
 }

@@ -36,7 +36,7 @@ func Test_BelongsToMany_GetRelationQuery(t *testing.T) {
 			) *orm.QueryBuilder[relChild, relMutator] {
 				return nil
 			},
-		}.Where(where.Bind[relChild](where.BasicWhere{Column: "name"}))
+		}.Where(where.Bind[*relChild](where.BasicWhere{Column: "name"}))
 		assert.Nil(t, r.GetRelationQuery())
 	})
 
@@ -49,7 +49,7 @@ func Test_BelongsToMany_GetRelationQuery(t *testing.T) {
 		constrained := base.
 			Customise(nil).
 			Where(
-				where.Bind[relChild](
+				where.Bind[*relChild](
 					where.BasicWhere{Column: "name", Operator: "=", Value: "a"},
 				),
 			).
@@ -72,8 +72,8 @@ func Test_BelongsToMany_GetRelationQuery(t *testing.T) {
 func Test_BelongsToMany_EagerLoad(t *testing.T) {
 	t.Parallel()
 
-	childIDCol := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "id"},
+	childIDCol := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "id"},
 	}
 
 	t.Run("empty parents", func(t *testing.T) {
@@ -209,7 +209,7 @@ func Test_BelongsToMany_EagerLoad(t *testing.T) {
 			Hydrator: func(p *relParent, cs []relChild) {
 				p.Children = cs
 			},
-		}.Where(where.Bind[relChild](
+		}.Where(where.Bind[*relChild](
 			where.BasicWhere{Column: "name", Operator: "!=", Value: "x"},
 		))
 
@@ -365,25 +365,25 @@ func Test_BelongsToMany_ExistsAndWhereChildExists(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	parentIDCol := column.NumericColumn[relParent, int64]{
+	parentIDCol := column.NumericColumn[*relParent, int64]{
 		Schema: "public",
 		Table:  "parents",
 		Name:   "id",
 	}
-	childIDCol := column.NumericColumn[relChild, int64]{
+	childIDCol := column.NumericColumn[*relChild, int64]{
 		Schema: "public",
 		Table:  "children",
 		Name:   "id",
 	}
-	childNameCol := column.StringColumn[relChild, string]{
+	childNameCol := column.StringColumn[*relChild, string]{
 		Schema: "public",
 		Table:  "children",
 		Name:   "name",
 	}
-	parentMeta := contract.TableMetadata[relParent]{
+	parentMeta := contract.TableMetadata[*relParent]{
 		SchemaName:     "public",
 		TableName:      "parents",
-		DefaultColumns: []contract.Column[relParent]{parentIDCol},
+		DefaultColumns: []contract.Column[*relParent]{parentIDCol},
 	}
 	newParentQB := func() *orm.QueryBuilder[relParent, relMutator] {
 		return orm.NewQueryBuilder[relParent, relMutator](

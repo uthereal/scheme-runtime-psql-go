@@ -15,7 +15,7 @@ type HasMany[
 	Relation[ParentModel, ChildModel, ChildModelMutator]
 }
 
-var _ contract.FilterableRelation[any, any] = HasMany[
+var _ contract.FilterableRelation[*any, *any] = HasMany[
 	any, any, contract.Mutator,
 ]{}
 
@@ -27,7 +27,7 @@ func (r HasMany[
 	ChildModel,
 	ChildModelMutator,
 ]) Where(
-	w contract.ModelWhere[ChildModel],
+	w contract.ModelWhere[*ChildModel],
 ) HasMany[ParentModel, ChildModel, ChildModelMutator] {
 	r.Relation = r.Relation.Where(w)
 	return r

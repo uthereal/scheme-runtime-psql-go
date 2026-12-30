@@ -62,40 +62,25 @@ func (qb *QueryBuilder[Model, Mutator]) First(
 	if err != nil {
 		return nil, err
 	}
+
 	if len(results) == 0 {
 		return nil, pgx.ErrNoRows
 	}
+
 	return &results[0], nil
-}
-
-// Count executes the query and returns the count of matching records.
-func (qb *QueryBuilder[Model, Mutator]) Count(
-	ctx context.Context,
-) (uint64, error) {
-	return qb.executeAggregate[uint64](ctx, contract.AggCount, "*", "count")
-}
-
-// Exists checks whether any records match the query conditions.
-func (qb *QueryBuilder[Model, Mutator]) Exists(
-	ctx context.Context,
-) (bool, error) {
-	count, err := qb.Count(ctx)
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
 }
 
 // Min calculates the minimum value of a column.
 func (qb *QueryBuilder[Model, Mutator]) Min[T any](
 	ctx context.Context,
 	column interface {
-		contract.Column[Model]
+		contract.Column[*Model]
 		BindType() T
 	},
 ) (T, error) {
-	return qb.executeAggregate[T](
+	return executeAggregateCore[T](
 		ctx,
+		&qb.queryCore,
 		contract.AggMin,
 		column.ColumnName(),
 		"min aggregate",
@@ -106,12 +91,13 @@ func (qb *QueryBuilder[Model, Mutator]) Min[T any](
 func (qb *QueryBuilder[Model, Mutator]) Max[T any](
 	ctx context.Context,
 	column interface {
-		contract.Column[Model]
+		contract.Column[*Model]
 		BindType() T
 	},
 ) (T, error) {
-	return qb.executeAggregate[T](
+	return executeAggregateCore[T](
 		ctx,
+		&qb.queryCore,
 		contract.AggMax,
 		column.ColumnName(),
 		"max aggregate",
@@ -122,12 +108,13 @@ func (qb *QueryBuilder[Model, Mutator]) Max[T any](
 func (qb *QueryBuilder[Model, Mutator]) Avg[T any](
 	ctx context.Context,
 	column interface {
-		contract.Column[Model]
+		contract.Column[*Model]
 		BindType() T
 	},
 ) (T, error) {
-	return qb.executeAggregate[T](
+	return executeAggregateCore[T](
 		ctx,
+		&qb.queryCore,
 		contract.AggAvg,
 		column.ColumnName(),
 		"avg aggregate",
@@ -138,40 +125,15 @@ func (qb *QueryBuilder[Model, Mutator]) Avg[T any](
 func (qb *QueryBuilder[Model, Mutator]) Sum[T any](
 	ctx context.Context,
 	column interface {
-		contract.Column[Model]
+		contract.Column[*Model]
 		BindType() T
 	},
 ) (T, error) {
-	return qb.executeAggregate[T](
+	return executeAggregateCore[T](
 		ctx,
+		&qb.queryCore,
 		contract.AggSum,
 		column.ColumnName(),
 		"sum aggregate",
 	)
-}
-
-// executeAggregate compiles and scans a single aggregate query after clearing
-// ordering, limit, and offset clauses that would invalidate the aggregate.
-func (qb *QueryBuilder[Model, Mutator]) executeAggregate[T any](
-	ctx context.Context,
-	fn contract.AggregateFunction,
-	colName string,
-	label string,
-) (T, error) {
-	cloned := qb.Clone()
-	cloned.orders = nil
-	cloned.limit = nil
-	cloned.offset = nil
-	cloned.aggregate = &contract.AggregateState{
-		Function: fn,
-		Column:   colName,
-	}
-	sql, bindings := qb.compiler.CompileSelect(cloned)
-	var res T
-	row := qb.db.QueryRow(ctx, sql, bindings...)
-	err := row.Scan(&res)
-	if err != nil {
-		return res, fmt.Errorf("failed executing %s scan -> %w", label, err)
-	}
-	return res, nil
 }

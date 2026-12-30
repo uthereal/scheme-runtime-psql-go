@@ -14,10 +14,10 @@ func init() {
 		RoleMutator,
 	]{
 		Relation: relation.Relation[TenantUser, Role, RoleMutator]{
-			LocalKeyColumns: []contract.Column[TenantUser]{
+			LocalKeyColumns: []contract.Column[*TenantUser]{
 				Schema.Tenant.TenantUser.RoleID,
 			},
-			ForeignKeyColumns: []contract.Column[Role]{
+			ForeignKeyColumns: []contract.Column[*Role]{
 				Schema.Public.Role.ID,
 			},
 			ChildQueryFactory: func(
@@ -45,10 +45,10 @@ func init() {
 		TenantUserMutator,
 	]{
 		Relation: relation.Relation[Role, TenantUser, TenantUserMutator]{
-			LocalKeyColumns: []contract.Column[Role]{
+			LocalKeyColumns: []contract.Column[*Role]{
 				Schema.Public.Role.ID,
 			},
-			ForeignKeyColumns: []contract.Column[TenantUser]{
+			ForeignKeyColumns: []contract.Column[*TenantUser]{
 				Schema.Tenant.TenantUser.RoleID,
 			},
 			ChildQueryFactory: func(

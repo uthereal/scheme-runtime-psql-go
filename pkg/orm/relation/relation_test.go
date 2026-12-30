@@ -81,7 +81,7 @@ func Test_Relation_GetRelationQuery(t *testing.T) {
 			qb *orm.QueryBuilder[relChild, relMutator],
 		) *orm.QueryBuilder[relChild, relMutator] {
 			return qb.Where(
-				where.Bind[relChild](
+				where.Bind[*relChild](
 					where.BasicWhere{Column: "name", Operator: "=", Value: "a"},
 				),
 			)
@@ -115,11 +115,11 @@ func Test_Relation_GetRelationQuery(t *testing.T) {
 func Test_Relation_EagerLoad(t *testing.T) {
 	t.Parallel()
 
-	parentFK := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "parent_id"},
+	parentFK := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "parent_id"},
 	}
-	tenantFK := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "tenant_id"},
+	tenantFK := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "tenant_id"},
 	}
 
 	t.Run("empty parents returns nil", func(t *testing.T) {
@@ -146,7 +146,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 				rel: Relation[relParent, relChild, relMutator]{
 					ForeignKeyExtractor: extractFK,
 					Hydrator:            noopHydrate,
-					ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+					ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 					ChildQueryFactory:   newChildQB,
 				},
 			},
@@ -155,7 +155,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 				rel: Relation[relParent, relChild, relMutator]{
 					LocalKeyExtractor: extractLocal,
 					Hydrator:          noopHydrate,
-					ForeignKeyColumns: []contract.Column[relChild]{parentFK},
+					ForeignKeyColumns: []contract.Column[*relChild]{parentFK},
 					ChildQueryFactory: newChildQB,
 				},
 			},
@@ -164,7 +164,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 				rel: Relation[relParent, relChild, relMutator]{
 					LocalKeyExtractor:   extractLocal,
 					ForeignKeyExtractor: extractFK,
-					ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+					ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 					ChildQueryFactory:   newChildQB,
 				},
 			},
@@ -183,7 +183,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 					LocalKeyExtractor:   extractLocal,
 					ForeignKeyExtractor: extractFK,
 					Hydrator:            noopHydrate,
-					ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+					ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 				},
 			},
 		}
@@ -205,7 +205,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 		parents := []relParent{{ID: 1, Key: nil}}
 		r := Relation[relParent, relChild, relMutator]{
 			QueryBuilder:        newChildQB(nil),
-			ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+			ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 			LocalKeyExtractor:   func(p *relParent) any { return p.Key },
 			ForeignKeyExtractor: func(c *relChild) any { return c.ParentID },
 			Hydrator: func(p *relParent, cs []relChild) {
@@ -236,7 +236,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 		}
 		r := Relation[relParent, relChild, relMutator]{
 			QueryBuilder:        newChildQB(nil),
-			ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+			ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 			LocalKeyExtractor:   func(p *relParent) any { return p.Key },
 			ForeignKeyExtractor: func(c *relChild) any { return c.ParentID },
 			Hydrator: func(p *relParent, cs []relChild) {
@@ -266,7 +266,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 		}
 		r := Relation[relParent, relChild, relMutator]{
 			ChildQueryFactory: newChildQB,
-			ForeignKeyColumns: []contract.Column[relChild]{parentFK, tenantFK},
+			ForeignKeyColumns: []contract.Column[*relChild]{parentFK, tenantFK},
 			LocalKeyExtractor: func(p *relParent) any { return p.Key },
 			ForeignKeyExtractor: func(c *relChild) any {
 				return []any{c.ParentID, c.TenantID}
@@ -287,7 +287,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 		parents := []relParent{{ID: 1, Key: "not-a-slice"}}
 		r := Relation[relParent, relChild, relMutator]{
 			ChildQueryFactory: newChildQB,
-			ForeignKeyColumns: []contract.Column[relChild]{parentFK, tenantFK},
+			ForeignKeyColumns: []contract.Column[*relChild]{parentFK, tenantFK},
 			LocalKeyExtractor: func(p *relParent) any { return p.Key },
 			ForeignKeyExtractor: func(c *relChild) any {
 				return []any{c.ParentID, c.TenantID}
@@ -308,7 +308,7 @@ func Test_Relation_EagerLoad(t *testing.T) {
 		parents := []relParent{{ID: 1, Key: int64(1)}}
 		r := Relation[relParent, relChild, relMutator]{
 			ChildQueryFactory:   newChildQB,
-			ForeignKeyColumns:   []contract.Column[relChild]{parentFK},
+			ForeignKeyColumns:   []contract.Column[*relChild]{parentFK},
 			LocalKeyExtractor:   func(p *relParent) any { return p.Key },
 			ForeignKeyExtractor: func(c *relChild) any { return c.ParentID },
 			Hydrator:            func(_ *relParent, _ []relChild) {},
@@ -420,20 +420,20 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	parentIDCol := column.NumericColumn[relParent, int64]{
+	parentIDCol := column.NumericColumn[*relParent, int64]{
 		Schema: "public",
 		Table:  "parents",
 		Name:   "id",
 	}
-	parentTenantCol := column.NumericColumn[relParent, int64]{
+	parentTenantCol := column.NumericColumn[*relParent, int64]{
 		Schema: "public",
 		Table:  "parents",
 		Name:   "tenant_id",
 	}
-	parentMeta := contract.TableMetadata[relParent]{
+	parentMeta := contract.TableMetadata[*relParent]{
 		SchemaName:     "public",
 		TableName:      "parents",
-		DefaultColumns: []contract.Column[relParent]{parentIDCol},
+		DefaultColumns: []contract.Column[*relParent]{parentIDCol},
 	}
 	newParentQB := func() *orm.QueryBuilder[relParent, relMutator] {
 		return orm.NewQueryBuilder[relParent, relMutator](
@@ -441,25 +441,25 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 		)
 	}
 
-	childParentCol := column.NumericColumn[relChild, int64]{
+	childParentCol := column.NumericColumn[*relChild, int64]{
 		Schema: "public",
 		Table:  "children",
 		Name:   "parent_id",
 	}
-	childTenantCol := column.NumericColumn[relChild, int64]{
+	childTenantCol := column.NumericColumn[*relChild, int64]{
 		Schema: "public",
 		Table:  "children",
 		Name:   "tenant_id",
 	}
-	childNameCol := column.StringColumn[relChild, string]{
+	childNameCol := column.StringColumn[*relChild, string]{
 		Schema: "public",
 		Table:  "children",
 		Name:   "name",
 	}
 
 	rel := Relation[relParent, relChild, relMutator]{
-		LocalKeyColumns:   []contract.Column[relParent]{parentIDCol},
-		ForeignKeyColumns: []contract.Column[relChild]{childParentCol},
+		LocalKeyColumns:   []contract.Column[*relParent]{parentIDCol},
+		ForeignKeyColumns: []contract.Column[*relChild]{childParentCol},
 		ChildQueryFactory: newChildQB,
 	}
 
@@ -494,7 +494,7 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 		) *orm.QueryBuilder[relChild, relMutator] {
 			return qb.
 				Where(childNameCol.Eq("alpha")).
-				Where(where.Bind[relChild](
+				Where(where.Bind[*relChild](
 					childNameCol.Eq("beta").WhereClause().WithBoolean(
 						contract.BoolOr,
 					),
@@ -517,16 +517,16 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 		t.Parallel()
 
 		compRel := Relation[relParent, relChild, relMutator]{
-			LocalKeyColumns: []contract.Column[relParent]{
+			LocalKeyColumns: []contract.Column[*relParent]{
 				parentIDCol, parentTenantCol,
 			},
-			ForeignKeyColumns: []contract.Column[relChild]{
+			ForeignKeyColumns: []contract.Column[*relChild]{
 				childParentCol, childTenantCol,
 			},
 			ChildQueryFactory: newChildQB,
 		}
 
-		fieldMap := map[string]orm.Aip160Field[relParent]{
+		fieldMap := map[string]orm.Aip160Field[*relParent]{
 			"child_name": fields.NewRelationField(
 				compRel, fields.NewStringField(childNameCol),
 			),
@@ -554,7 +554,7 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 
 		qb, err := newParentQB().OrderByAip132(
 			"child_name desc",
-			map[string]orm.OrderFunc[relParent]{
+			map[string]orm.OrderFunc[*relParent]{
 				"child_name": rel.Where(childTenantCol.Eq(7)).OrderFunc(
 					childNameCol,
 				),
@@ -579,14 +579,14 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 	t.Run("Self-referential relation aliases inner table as __scheme_rel", func(t *testing.T) {
 		t.Parallel()
 
-		selfIDCol := column.NumericColumn[relChild, int64]{
+		selfIDCol := column.NumericColumn[*relChild, int64]{
 			Schema: "public",
 			Table:  "children",
 			Name:   "id",
 		}
 		selfRel := Relation[relChild, relChild, relMutator]{
-			LocalKeyColumns:   []contract.Column[relChild]{selfIDCol},
-			ForeignKeyColumns: []contract.Column[relChild]{childParentCol},
+			LocalKeyColumns:   []contract.Column[*relChild]{selfIDCol},
+			ForeignKeyColumns: []contract.Column[*relChild]{childParentCol},
 			ChildQueryFactory: newChildQB,
 		}
 
@@ -621,7 +621,7 @@ func Test_Relation_ExistsNotExistsAndOrder(t *testing.T) {
 		)
 
 		state := rel.buildCorrelatedState(
-			[]contract.Column[relChild]{childNameCol}, true, false,
+			[]relationCol{childNameCol}, true, false,
 		)
 		require.NotNil(t, state)
 		assert.Equal(

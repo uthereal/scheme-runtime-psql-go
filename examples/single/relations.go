@@ -13,10 +13,10 @@ func init() {
 		ProfileMutator,
 	]{
 		Relation: relation.Relation[User, Profile, ProfileMutator]{
-			LocalKeyColumns: []contract.Column[User]{
+			LocalKeyColumns: []contract.Column[*User]{
 				Schema.Public.User.ID,
 			},
-			ForeignKeyColumns: []contract.Column[Profile]{
+			ForeignKeyColumns: []contract.Column[*Profile]{
 				Schema.Public.Profile.UserID,
 			},
 			ChildQueryFactory: func(
@@ -44,10 +44,10 @@ func init() {
 		PostMutator,
 	]{
 		Relation: relation.Relation[User, Post, PostMutator]{
-			LocalKeyColumns: []contract.Column[User]{
+			LocalKeyColumns: []contract.Column[*User]{
 				Schema.Public.User.ID,
 			},
-			ForeignKeyColumns: []contract.Column[Post]{
+			ForeignKeyColumns: []contract.Column[*Post]{
 				Schema.Public.Post.UserID,
 			},
 			ChildQueryFactory: func(
@@ -108,10 +108,10 @@ func init() {
 		CommentMutator,
 	]{
 		Relation: relation.Relation[Post, Comment, CommentMutator]{
-			LocalKeyColumns: []contract.Column[Post]{
+			LocalKeyColumns: []contract.Column[*Post]{
 				Schema.Public.Post.ID,
 			},
-			ForeignKeyColumns: []contract.Column[Comment]{
+			ForeignKeyColumns: []contract.Column[*Comment]{
 				Schema.Public.Comment.PostID,
 			},
 			ChildQueryFactory: func(
@@ -141,10 +141,10 @@ func init() {
 		PostMutator,
 	]{
 		Relation: relation.Relation[Comment, Post, PostMutator]{
-			LocalKeyColumns: []contract.Column[Comment]{
+			LocalKeyColumns: []contract.Column[*Comment]{
 				Schema.Public.Comment.PostID,
 			},
-			ForeignKeyColumns: []contract.Column[Post]{
+			ForeignKeyColumns: []contract.Column[*Post]{
 				Schema.Public.Post.ID,
 			},
 			ChildQueryFactory: func(
@@ -172,10 +172,10 @@ func init() {
 		UserMutator,
 	]{
 		Relation: relation.Relation[Comment, User, UserMutator]{
-			LocalKeyColumns: []contract.Column[Comment]{
+			LocalKeyColumns: []contract.Column[*Comment]{
 				Schema.Public.Comment.UserID,
 			},
-			ForeignKeyColumns: []contract.Column[User]{
+			ForeignKeyColumns: []contract.Column[*User]{
 				Schema.Public.User.ID,
 			},
 			ChildQueryFactory: func(

@@ -16,12 +16,12 @@ func (sq *ScalarQuery[Model, T]) BindValue(_ T) {}
 // SelectColumn clones qb, projects only col, and returns a type-safe
 // ScalarQuery suitable for Column.InQuery and Column.NotInQuery.
 func (qb *QueryBuilder[Model, Mutator]) SelectColumn[T any](
-	col contract.TypedColumn[Model, T],
-) *ScalarQuery[Model, T] {
+	col contract.TypedColumn[*Model, T],
+) *ScalarQuery[*Model, T] {
 	cloned := qb.Clone()
 	cloned.Select(col)
 
-	return &ScalarQuery[Model, T]{
+	return &ScalarQuery[*Model, T]{
 		QueryStateProvider: cloned,
 	}
 }

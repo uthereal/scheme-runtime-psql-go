@@ -25,26 +25,26 @@ func TestGroup_AndOrNot(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		conds    []contract.ModelWhere[testModel]
+		conds    []contract.ModelWhere[*testModel]
 		wantSQL  string
 		wantArgs []any
 	}{
 		{
 			name:    "empty Or and Not nil are ignored",
-			conds:   []contract.ModelWhere[testModel]{Or[testModel](), Not[testModel](nil)},
+			conds:   []contract.ModelWhere[*testModel]{Or[*testModel](), Not[*testModel](nil)},
 			wantSQL: `SELECT "id", "email" FROM "public"."users"`,
 		},
 		{
 			name: "single Or unwraps without extra parens",
-			conds: []contract.ModelWhere[testModel]{
-				Or(nil, testSchema.ID.Eq(1), where.Bind[testModel](nil)),
+			conds: []contract.ModelWhere[*testModel]{
+				Or(nil, testSchema.ID.Eq(1), where.Bind[*testModel](nil)),
 			},
 			wantSQL:  `SELECT "id", "email" FROM "public"."users" WHERE "id" = $1`,
 			wantArgs: []any{int64(1)},
 		},
 		{
 			name: "Where combined with Or preserves precedence",
-			conds: []contract.ModelWhere[testModel]{
+			conds: []contract.ModelWhere[*testModel]{
 				testSchema.Age.IsNotNull(),
 				Or(
 					testSchema.Email.Eq("a@example.com"),
@@ -57,7 +57,7 @@ func TestGroup_AndOrNot(t *testing.T) {
 		},
 		{
 			name: "nested Or of And groups and Not",
-			conds: []contract.ModelWhere[testModel]{
+			conds: []contract.ModelWhere[*testModel]{
 				Or(
 					And(testSchema.ID.Gt(10), testSchema.Age.Lt(30)),
 					Not(testSchema.Email.Eq("blocked@example.com")),

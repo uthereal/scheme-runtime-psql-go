@@ -62,22 +62,22 @@ func (r relStringer) String() string {
 
 // newChildQB creates a QueryBuilder for relChild backed by db.
 func newChildQB(db contract.DB) *orm.QueryBuilder[relChild, relMutator] {
-	idCol := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "id"},
+	idCol := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "id"},
 	}
-	parentCol := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "parent_id"},
+	parentCol := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "parent_id"},
 	}
-	tenantCol := column.NumericColumn[relChild, int64]{
-		Column: column.Column[relChild, int64]{Name: "tenant_id"},
+	tenantCol := column.NumericColumn[*relChild, int64]{
+		Column: column.Column[*relChild, int64]{Name: "tenant_id"},
 	}
-	nameCol := column.StringColumn[relChild, string]{
-		Column: column.Column[relChild, string]{Name: "name"},
+	nameCol := column.StringColumn[*relChild, string]{
+		Column: column.Column[*relChild, string]{Name: "name"},
 	}
-	meta := contract.TableMetadata[relChild]{
+	meta := contract.TableMetadata[*relChild]{
 		SchemaName: "public",
 		TableName:  "children",
-		DefaultColumns: []contract.Column[relChild]{
+		DefaultColumns: []contract.Column[*relChild]{
 			idCol, parentCol, tenantCol, nameCol,
 		},
 	}

@@ -27,8 +27,8 @@ type dummyDecimalSubject struct{}
 // Eq performs an equal comparison.
 func (d dummyDecimalSubject) Eq(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpEqual,
 		Value:    val,
@@ -38,8 +38,8 @@ func (d dummyDecimalSubject) Eq(
 // Neq performs a not-equal comparison.
 func (d dummyDecimalSubject) Neq(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpNotEqual,
 		Value:    val,
@@ -49,8 +49,8 @@ func (d dummyDecimalSubject) Neq(
 // Gt performs a greater-than comparison.
 func (d dummyDecimalSubject) Gt(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpGreaterThan,
 		Value:    val,
@@ -60,8 +60,8 @@ func (d dummyDecimalSubject) Gt(
 // Gte performs a greater-than-or-equal comparison.
 func (d dummyDecimalSubject) Gte(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpGreaterThanOrEqual,
 		Value:    val,
@@ -71,8 +71,8 @@ func (d dummyDecimalSubject) Gte(
 // Lt performs a less-than comparison.
 func (d dummyDecimalSubject) Lt(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpLessThan,
 		Value:    val,
@@ -82,8 +82,8 @@ func (d dummyDecimalSubject) Lt(
 // Lte performs a less-than-or-equal comparison.
 func (d dummyDecimalSubject) Lte(
 	val pgtype.Numeric,
-) contract.ModelWhere[testModel] {
-	return where.Bind[testModel](where.BasicWhere{
+) contract.ModelWhere[*testModel] {
+	return where.Bind[*testModel](where.BasicWhere{
 		Column:   "price",
 		Operator: contract.OpLessThanOrEqual,
 		Value:    val,
@@ -386,13 +386,13 @@ func Test_QueryBuilder_OrderByAip132(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	mapColumnNameToOrderFunc := map[string]OrderFunc[testModel]{
+	mapColumnNameToOrderFunc := map[string]OrderFunc[*testModel]{
 		"id":    testSchema.ID.Order,
 		"email": testSchema.Email.Order,
 		"settings.profile.age": func(
 			dir SortDirection,
-		) contract.ModelOrder[testModel] {
-			return order.Bind[testModel](order.RawOrder{
+		) contract.ModelOrder[*testModel] {
+			return order.Bind[*testModel](order.RawOrder{
 				Sql:       "(settings -> 'profile' ->> 'age')::INTEGER",
 				Direction: dir,
 			})
@@ -495,16 +495,16 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 
 	g := grammar.NewPostgresGrammar()
 
-	globalFields := []Aip160Field[testModel]{
+	globalFields := []Aip160Field[*testModel]{
 		fields.NewStringField(testSchema.Name),
 		fields.NewStringField(testSchema.Email),
 	}
 
-	singleGlobalField := []Aip160Field[testModel]{
+	singleGlobalField := []Aip160Field[*testModel]{
 		fields.NewStringField(testSchema.Email),
 	}
 
-	type fieldMap = map[string]Aip160Field[testModel]
+	type fieldMap = map[string]Aip160Field[*testModel]
 	mapColumnNameToAip160Field := fieldMap{
 		"id":    fields.NewIntegerField(testSchema.ID),
 		"name":  fields.NewStringField(testSchema.Name),
@@ -515,7 +515,7 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 	successTests := []struct {
 		name             string
 		filter           string
-		globals          []Aip160Field[testModel]
+		globals          []Aip160Field[*testModel]
 		expectedSql      string
 		expectedBindings []any
 	}{
@@ -639,7 +639,7 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 	errorTests := []struct {
 		name          string
 		filter        string
-		globals       []Aip160Field[testModel]
+		globals       []Aip160Field[*testModel]
 		expectedError string
 	}{
 		{
@@ -687,7 +687,7 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 		{
 			name:   "Global search with non-string field in globalFields",
 			filter: `"alice@example.com"`,
-			globals: []Aip160Field[testModel]{
+			globals: []Aip160Field[*testModel]{
 				fields.NewIntegerField(testSchema.ID),
 			},
 			expectedError: "failed to build global condition",
@@ -695,12 +695,12 @@ func Test_QueryBuilder_WhereAip160(t *testing.T) {
 		{
 			name:   "Global search build condition error",
 			filter: `"alice@example.com"`,
-			globals: []Aip160Field[testModel]{
+			globals: []Aip160Field[*testModel]{
 				fields.NewRelatedField(
 					fields.NewStringField(testSchema.Email),
 					func(
-						_ contract.ModelWhere[testModel],
-					) (contract.ModelWhere[testModel], error) {
+						_ contract.ModelWhere[*testModel],
+					) (contract.ModelWhere[*testModel], error) {
 						return nil, errors.New("related mapper error")
 					},
 				),
@@ -852,7 +852,7 @@ func Test_QueryBuilder_OrderBy(t *testing.T) {
 		testModelHydrate,
 		testMutatorDehydrate,
 	)
-	o := order.Bind[testModel](
+	o := order.Bind[*testModel](
 		order.ColumnOrder{Column: "id", Direction: SortAsc},
 	)
 	qb.OrderBy(o)
@@ -2095,10 +2095,10 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		keyCols   []contract.Column[testModel]
+		keyCols   []contract.Column[*testModel]
 		dir       contract.SortDirection
 		pageSize  uint64
-		wheres    []contract.ModelWhere[testModel]
+		wheres    []contract.ModelWhere[*testModel]
 		pages     []*mockRows
 		stopAfter int
 		wantIDs   []int64
@@ -2108,7 +2108,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 	}{
 		{
 			name:     "multi-page ascending single key",
-			keyCols:  []contract.Column[testModel]{testSchema.ID},
+			keyCols:  []contract.Column[*testModel]{testSchema.ID},
 			dir:      contract.SortAsc,
 			pageSize: 2,
 			pages: []*mockRows{
@@ -2133,7 +2133,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name:     "multi-page descending single key",
-			keyCols:  []contract.Column[testModel]{testSchema.ID},
+			keyCols:  []contract.Column[*testModel]{testSchema.ID},
 			dir:      contract.SortDesc,
 			pageSize: 2,
 			pages: []*mockRows{
@@ -2156,7 +2156,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name: "composite key lexicographic expansion",
-			keyCols: []contract.Column[testModel]{
+			keyCols: []contract.Column[*testModel]{
 				testSchema.Email, testSchema.ID,
 			},
 			dir:      contract.SortAsc,
@@ -2178,12 +2178,12 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name:     "nests top-level OR wheres before keyset predicate",
-			keyCols:  []contract.Column[testModel]{testSchema.ID},
+			keyCols:  []contract.Column[*testModel]{testSchema.ID},
 			dir:      contract.SortAsc,
 			pageSize: 1,
-			wheres: []contract.ModelWhere[testModel]{
+			wheres: []contract.ModelWhere[*testModel]{
 				testSchema.Email.Eq("a@example.com"),
-				where.Bind[testModel](
+				where.Bind[*testModel](
 					testSchema.Email.Eq(
 						"b@example.com",
 					).WhereClause().WithBoolean(contract.BoolOr),
@@ -2206,7 +2206,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name:      "early break stops after first page",
-			keyCols:   []contract.Column[testModel]{testSchema.ID},
+			keyCols:   []contract.Column[*testModel]{testSchema.ID},
 			dir:       contract.SortAsc,
 			pageSize:  2,
 			stopAfter: 1,
@@ -2224,7 +2224,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 		},
 		{
 			name:     "empty result set yields zero items",
-			keyCols:  []contract.Column[testModel]{testSchema.ID},
+			keyCols:  []contract.Column[*testModel]{testSchema.ID},
 			dir:      contract.SortAsc,
 			pageSize: 2,
 			pages: []*mockRows{
@@ -2301,7 +2301,7 @@ func Test_QueryBuilder_PaginateByKey(t *testing.T) {
 
 			var errGot error
 			for _, err := range qb.PaginateByKey(
-				ctx, []contract.Column[testModel]{testSchema.ID},
+				ctx, []contract.Column[*testModel]{testSchema.ID},
 				contract.SortAsc, 2,
 			) {
 				errGot = err
@@ -2450,7 +2450,7 @@ func Test_QueryBuilder_AdditionalCoverage(t *testing.T) {
 		for _, err := range seqEmpty {
 			assert.Error(t, err)
 		}
-		cols := []contract.Column[testModel]{testSchema.ID}
+		cols := []contract.Column[*testModel]{testSchema.ID}
 		seqZero := qb.PaginateByKey(t.Context(), cols, contract.SortAsc, 0)
 		for _, err := range seqZero {
 			assert.Error(t, err)
@@ -2590,12 +2590,12 @@ func Test_QueryBuilder_InsertMany_CopyFrom(t *testing.T) {
 	t.Run("falls back to UNNEST when table column is an array", func(t *testing.T) {
 		t.Parallel()
 
-		arrayTable := contract.TableMetadata[testModel]{
+		arrayTable := contract.TableMetadata[*testModel]{
 			SchemaName: "public",
 			TableName:  "users",
-			DefaultColumns: []contract.Column[testModel]{
-				column.ArrayColumn[testModel, string]{
-					Column: column.Column[testModel, []string]{Name: "tags"},
+			DefaultColumns: []contract.Column[*testModel]{
+				column.ArrayColumn[*testModel, string]{
+					Column: column.Column[*testModel, []string]{Name: "tags"},
 				},
 			},
 		}

@@ -17,7 +17,7 @@ func Test_HasOne_WhereAndConstrain(t *testing.T) {
 			ChildQueryFactory: newChildQB,
 		},
 	}
-	dummyFilter := where.Bind[relChild](
+	dummyFilter := where.Bind[*relChild](
 		where.BasicWhere{Column: "dummy"},
 	)
 	filtered := r.Where(dummyFilter).Constrain(func(

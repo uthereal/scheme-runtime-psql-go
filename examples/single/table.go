@@ -7,24 +7,24 @@ import (
 // Table defines the table metadata.
 var Table = struct {
 	Public struct {
-		User    contract.TableMetadata[User]
-		Profile contract.TableMetadata[Profile]
-		Post    contract.TableMetadata[Post]
-		Comment contract.TableMetadata[Comment]
-		Group   contract.TableMetadata[Group]
+		User    contract.TableMetadata[*User]
+		Profile contract.TableMetadata[*Profile]
+		Post    contract.TableMetadata[*Post]
+		Comment contract.TableMetadata[*Comment]
+		Group   contract.TableMetadata[*Group]
 	}
 }{
 	Public: struct {
-		User    contract.TableMetadata[User]
-		Profile contract.TableMetadata[Profile]
-		Post    contract.TableMetadata[Post]
-		Comment contract.TableMetadata[Comment]
-		Group   contract.TableMetadata[Group]
+		User    contract.TableMetadata[*User]
+		Profile contract.TableMetadata[*Profile]
+		Post    contract.TableMetadata[*Post]
+		Comment contract.TableMetadata[*Comment]
+		Group   contract.TableMetadata[*Group]
 	}{
-		User: contract.TableMetadata[User]{
+		User: contract.TableMetadata[*User]{
 			SchemaName: "public",
 			TableName:  "users",
-			DefaultColumns: []contract.Column[User]{
+			DefaultColumns: []contract.Column[*User]{
 				Schema.Public.User.ID,
 				Schema.Public.User.Email,
 				Schema.Public.User.Age,
@@ -34,10 +34,10 @@ var Table = struct {
 				Schema.Public.User.CreatedAt,
 			},
 		},
-		Profile: contract.TableMetadata[Profile]{
+		Profile: contract.TableMetadata[*Profile]{
 			SchemaName: "public",
 			TableName:  "profiles",
-			DefaultColumns: []contract.Column[Profile]{
+			DefaultColumns: []contract.Column[*Profile]{
 				Schema.Public.Profile.ID,
 				Schema.Public.Profile.UserID,
 				Schema.Public.Profile.Bio,
@@ -46,10 +46,10 @@ var Table = struct {
 				Schema.Public.Profile.IsPublic,
 			},
 		},
-		Post: contract.TableMetadata[Post]{
+		Post: contract.TableMetadata[*Post]{
 			SchemaName: "public",
 			TableName:  "posts",
-			DefaultColumns: []contract.Column[Post]{
+			DefaultColumns: []contract.Column[*Post]{
 				Schema.Public.Post.ID,
 				Schema.Public.Post.UserID,
 				Schema.Public.Post.Title,
@@ -57,20 +57,20 @@ var Table = struct {
 				Schema.Public.Post.Rating,
 			},
 		},
-		Comment: contract.TableMetadata[Comment]{
+		Comment: contract.TableMetadata[*Comment]{
 			SchemaName: "public",
 			TableName:  "comments",
-			DefaultColumns: []contract.Column[Comment]{
+			DefaultColumns: []contract.Column[*Comment]{
 				Schema.Public.Comment.ID,
 				Schema.Public.Comment.PostID,
 				Schema.Public.Comment.UserID,
 				Schema.Public.Comment.Text,
 			},
 		},
-		Group: contract.TableMetadata[Group]{
+		Group: contract.TableMetadata[*Group]{
 			SchemaName: "public",
 			TableName:  "groups",
-			DefaultColumns: []contract.Column[Group]{
+			DefaultColumns: []contract.Column[*Group]{
 				Schema.Public.Group.ID,
 				Schema.Public.Group.Name,
 			},
